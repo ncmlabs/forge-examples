@@ -48,15 +48,15 @@ The last commit validated with v0.2.0 is
 | `command/` | `command` and `exec` intrinsic acceptance examples: argv, env, workdir, timeouts, background+cancel, stderr, failures, plus exec and skill composition. |
 | `expected/` | Expected mock-run output, one `<case name>.txt` file per `run = "mock"` case. |
 | `forge-sensei/` | FORGE language learning agent: server (agent, flows, web UI with `Html` templates and static assets), client, and its install/pretrain scripts. Imported from `ncmlabs/forge` `workflows/` at `c8c3b1e` (forge#485); scripts still use the old `workflows/forge-sensei` paths until the post-v0.3 refactor. |
-| `observer/` | "Standalone runtime inspector that connects to any running FORGE server" — wardens, confidence, token economy, stuck detection, knowledge stores. |
+| `observer/` | Static single-page runtime inspector that connects to any running FORGE server's `/__forge/*` endpoints and SSE trace — wardens, confidence, token economy, stuck detection, knowledge stores. Served with any static file server; no FORGE wrapper server. |
 | `sentinel/` | "AI-Powered Repo Health Dashboard" — FORGE monitoring FORGE, exercising exec, the skill bridge and `>>` composition. |
 | `server/` | Smallest HTTP server: one `endpoint` backed by a task. |
 | `session/` | Session intrinsics: status, hooks, isolate (git-worktree sandbox), placeholder lifecycle, verification contracts and contradiction detection, plus live Claude/Codex engine variants. |
-| `scripts/` | `validate.py` (example validator) and `test_validate.py` (its self-tests). |
+| `scripts/` | `validate.py` (example validator), `test_validate.py` (its self-tests), and `check_wiki_api.py` (wiki JSON API smoke test). |
 | `skill_project/` | Project-level skill declarations in `forge.project.toml`. |
 | `skills/` | Skill trees used by the examples (`slack`, `github`, `ollama`) plus a GitHub-skill demo driving `gh` CLI operations. |
 | `tictactoe/` | Multi-agent tic-tac-toe game system (platform, room agent, AI opponent, matchmaking). `platform.forge` has a deterministic `pure first_free_cell` fallback (`-1` on a full board) and a tagged `check_winner` result; `tictactoe/test` mock-runs the game logic. |
-| `wiki/` | A documentation wiki built entirely in FORGE: browse, confidence-gated search, LLM answers and generated reference docs. |
+| `wiki/` | A documentation wiki built entirely in FORGE: typed JSON API plus a dependency-free static front end for browsing, confidence-gated search, Q&A, generated reference docs, and fact-check reports. |
 
 ## Running an example
 
@@ -84,12 +84,19 @@ the `FORGE` binary:
 ```bash
 python3 scripts/test_validate.py
 FORGE=/path/to/forge python3 scripts/validate.py
+FORGE=/path/to/forge python3 scripts/check_wiki_api.py
 ```
 
 `scripts/test_validate.py` runs the validator against a fake `forge` executable
 to exercise its failure modes: wrong mock output, an unlisted `.forge` file, a
 broken case that passes, an unexpected warning in a mock case, and an expected
 diagnostic that does not match.
+
+`scripts/check_wiki_api.py` starts `forge serve` for the wiki with the mock
+provider in a temporary directory, then verifies all six JSON endpoints
+(status codes, field names/types, empty/missing inputs, source attribution,
+confidence fields, and the pages stored by `/generate`). The CI workflow runs it
+after the example validator.
 
 `scripts/validate.py`:
 
@@ -129,7 +136,7 @@ diagnostic that does not match.
   produce a binary, run `forge build <file-or-manifest>` manually.
 - Checks `broken` cases and reports them as `BROKEN` when they fail as expected.
   A broken case that passes fails the validator so the marker cannot go stale.
-  The four broken web showcases below use this marker.
+  The two broken web showcases below use this marker.
 
 ### `validation.toml` fields
 
@@ -150,17 +157,24 @@ diagnostic that does not match.
 
 ## Broken web showcases
 
-The multi-file `wiki`, `sentinel`, `observer`, and `forge-sensei` showcases use
-the removed `Html` type, `{!expr}` interpolation, `markdown.render`, and the
-static web stack ([ncmlabs/forge#485](https://github.com/ncmlabs/forge/issues/485)).
-They are marked `broken` in `validation.toml` and must be ported or removed
-when the replacement stack lands. `wiki/client.forge` and the `forge-sensei`
-single-file and client workflows still pass the checker and are validated
-separately.
+The multi-file `sentinel` and `forge-sensei` showcases still use the removed
+`Html` type, `{!expr}` interpolation, `markdown.render`, and/or the static web
+stack ([ncmlabs/forge#485](https://github.com/ncmlabs/forge/issues/485)). They
+are marked `broken` in `validation.toml` until ported. `wiki/client.forge` and
+the `forge-sensei` single-file and client workflows still pass the checker and
+are validated separately.
+
+The `wiki` and `observer` showcases were ported off the removed HTML stack:
+`wiki` now exposes typed JSON endpoints and serves its static front end
+separately (its task logic has a mock-run case and an API smoke test), and
+`observer` is a standalone static SPA that consumes the runtime's existing
+introspection endpoints. See their READMEs for run instructions and port notes.
 
 ## Known limitations
 
-- The four web-showcase projects above are known broken until ported (#485).
+- The `sentinel` and `forge-sensei` multi-file web showcases above are known
+  broken until ported (#485). The wiki no longer includes its old untyped
+  semantic-search demo endpoints or server-side HTML routes.
 - Generated Rust projects are validated and kind-checked with
   `forge build --dry-run`, not compiled, for the timing reason above.
 - Mock runs validate output only; cases that need real Slack/GitHub adapters,

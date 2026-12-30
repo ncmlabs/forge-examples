@@ -1,0 +1,10 @@
+[project]
+name = "wiki-logic-test"
+version = "0.1.0"
+
+[build]
+entry = "logic_test.forge"
+sources = [
+  "../server.forge",
+  "../shared.forge",
+]

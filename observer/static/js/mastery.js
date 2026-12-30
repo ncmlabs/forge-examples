@@ -445,11 +445,12 @@ var ForgeMastery = (function () {
   // ── SSE handler ────────────────────────────────────────────────
 
   function handleEvent(evt) {
-    // The tracer's `event_emit` trace shape has the FORGE event name under
-    // `evt.event` (it overrides the trace-type label in tracer.emit's merge).
-    // We refetch on TaskCompleted and MasteryUpdated — their full fields
-    // aren't carried on SSE, but the REST snapshot is authoritative.
-    if (!evt || (evt.event !== 'TaskCompleted' && evt.event !== 'MasteryUpdated')) return;
+    // event_emit frames carry the trace type under `event` and the FORGE
+    // event name under `event_name`. We refetch on TaskCompleted and
+    // MasteryUpdated — their full fields aren't carried on SSE, but the
+    // REST snapshot is authoritative.
+    if (!evt || evt.event !== 'event_emit') return;
+    if (evt.event_name !== 'TaskCompleted' && evt.event_name !== 'MasteryUpdated') return;
     scheduleRefetch();
   }
 

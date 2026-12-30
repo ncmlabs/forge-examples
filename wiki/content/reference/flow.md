@@ -42,6 +42,35 @@ flow review_code
   stage verdict
     needs quality.report, security.report
     give format_report(quality.report, security.report)
+
+# Deterministic helpers used by the stages
+pure detect_language
+  needs code: Text
+  gives Text
+  do
+    if code.contains("fn main")
+      give "forge"
+    if code.contains("def ")
+      give "python"
+    give "text"
+
+pure analyze_quality
+  needs code: Text, lang: Text
+  gives Text
+  do
+    give "quality of {lang}: {code.length} chars"
+
+pure analyze_security
+  needs code: Text, lang: Text
+  gives Text
+  do
+    give "security of {lang}: {code.length} chars checked"
+
+pure format_report
+  needs quality: Text, security: Text
+  gives Text
+  do
+    give "quality={quality}; security={security}"
 ```
 
 In this example, `quality` and `security` stages run in parallel after `detect` completes.

@@ -1,0 +1,65 @@
+#! boundary: server
+
+# Logic coverage for the wiki's content, search, Q&A, and fact-check tasks.
+# Run with the mock provider:
+#   FORGE_MOCK=1 FORGE_CONFIG=wiki/forge.config.toml \
+#     forge run --manifest wiki/test/forge.project.toml
+
+fn main
+  seed_page("test-page", "# Test Page\n\nFORGE tasks return confident values.")
+  seed_page("example-page", "No heading here.")
+  known = get_page("test-page")
+  say "get known: {known.status} | {known.title}"
+  fallback = get_page("example-page")
+  say "get fallback: {fallback.status} | {fallback.title}"
+  missing = get_page("missing")
+  say "get missing: {missing.status}"
+  empty = get_page("")
+  say "get empty: {empty.status}"
+  listing = list_pages()
+  pages = listing.pages
+  first = pages[0]
+  second = pages[1]
+  say "pages: {listing.count} {listing.status} first={first.slug}:{first.title} second={second.slug}:{second.title}"
+  slugs = list_page_slugs()
+  slug_text = slugs.join(",")
+  say "slugs: {slug_text}"
+  empty_search = search_docs("")
+  say "search empty: {empty_search.status} {empty_search.confidence}"
+  found = search_docs("task")
+  say "search ok: {found.status} {found.confidence} query={found.query} results={found.results}"
+  empty_ask = answer_question("")
+  say "ask empty: {empty_ask.status} {empty_ask.confidence} answer={empty_ask.answer}"
+  answer = answer_question("What is a task?")
+  source_list = answer.sources.join(",")
+  say "ask ok: {answer.status} {answer.confidence} answer={answer.answer} sources={source_list}"
+  cited = cited_sources("See [guide](/docs?slug=task-guide).", ["task", "pool", "task-guide"])
+  say "cited: {cited.join(",")}"
+  draft = reason "Explain FORGE tasks in one sentence."
+  sure = finalize_answer("q", draft, ["test-page"])
+  sure_sources = sure.sources.join(",")
+  say "finalize sure: {sure.status} {sure.confidence} answer={sure.answer} sources={sure_sources}"
+  handle = command "echo FORGE has tasks; sleep 5" background true timeout 10s
+  wait = command "sleep 0.2"
+  pending = command.output(handle)
+  command.cancel(handle)
+  unsure = finalize_answer("q", pending.stdout, ["test-page"])
+  say "finalize unsure: {unsure.status} {unsure.confidence} answer={unsure.answer} sources={unsure.sources.len()}"
+  low = finalize_answer("q", low_confidence_draft(), ["test-page"])
+  say "finalize unknown: {low.status} {low.confidence} answer={low.answer} sources={low.sources.len()}"
+  outcome = generation_outcome("sure", "unknown")
+  say "outcome partial: {outcome.status} {outcome.confidence} pages={outcome.pages.join(",")}"
+  empty_outcome = generation_outcome("unknown", "unknown")
+  say "outcome none: {empty_outcome.status} {empty_outcome.confidence} pages={empty_outcome.pages.len()}"
+  report = verify_document("# Test page\n\nFORGE tasks return confident values.")
+  has_header = report.contains("# Fact-Check Report")
+  has_pass = report.contains("| PASS | 1 |")
+  say "verify: header={has_header} pass_row={has_pass}"
+
+task low_confidence_draft
+  gives Text
+  do
+    result = command "exit 1"
+    when result.sure -> give result.stdout
+    when result.unsure -> give result.stdout
+    else -> give result.stdout

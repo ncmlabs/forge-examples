@@ -1,36 +1,48 @@
 # Roadmap
 
-FORGE is built in four layers. Each layer enables the next.
+FORGE's current milestone is **v0.3 — Agent-Native FORGE**: make the language
+learnable in one page and exactly machine-readable through the CLI contract, so
+an agent can author it without a human translating.
 
-## Layer 1: The Substrate (90% complete)
+## Where FORGE is today
 
-The core language, compiler, and runtime. 14 primitives, 7 semantic checkers, async runtime, HTTP server, persistent storage, knowledge management.
+- **v0.2.0** shipped the language core, compiler, runtime, HTTP server,
+  persistent storage, and confidence-tracked orchestration.
+- **v0.3** is in progress on the development line. The core keeps only
+  orchestration semantics; apps own delivery surfaces such as web UIs, static
+  assets, and Markdown rendering.
+- The `Html` type, `{!expr}` raw interpolation, `markdown.render`,
+  `[server.static]`, and `--watch` hot reload were removed in v0.3. Endpoints
+  return typed data, and static front ends are served separately.
+- The language has no fixed primitive count; the [reference](/docs?slug=task)
+  in this wiki documents the language surface that currently exists.
 
-**What you can build today:**
+## Current milestone: v0.3 — Agent-Native FORGE
+
+- one-page language card and `llms.txt` / `forge-card.md`
+- a stable JSON envelope and semantic exit codes for every CLI command
+- structured diagnostics with stable codes and `forge explain`
+- schema and help introspection (`forge schema`, `forge help --json`)
+- static dry-run planning (`forge run --dry-run`)
+- record/replay tests (`forge run --record`, `forge test`)
+- the LLM authoring benchmark measuring pass@1 and pass@3-repair
+
+## What you can build today
+
 - Standalone agent CLIs from a single `.forge` file
 - Multi-agent systems with shared event buses
 - Knowledge-driven agents that learn from interactions
-- HTTP servers with endpoint routing and webhooks
-- Provider-independent code (swap LLM via config)
+- HTTP servers with typed JSON endpoints and webhooks
+- Provider-independent code (swap the LLM provider via config)
+- Supervised agents with wardens, typed events, and confidence handling
 
-## Layer 2: Toolkit Agents
+## Tracks
 
-Agents that write FORGE code from specifications. The conformance test suite ensures generated code is valid.
+- **Lean core** — keep language and orchestration semantics in core; delivery
+  surfaces live in apps and examples such as this wiki.
+- **CLI contract** — make every command machine-readable and predictable.
+- **Authorability** — docs, scaffolding, and skills so agents write FORGE
+  correctly from one page.
+- **Proof** — measure authoring quality with the benchmark.
 
-**Prerequisites:** Layer 1 complete + conformance suite.
-
-## Layer 3: Automation Factory
-
-Specification to running system — fully automated. Give it a description, get a deployed multi-agent system.
-
-**Prerequisites:** Layer 2 complete.
-
-## Layer 4: Self-Improvement
-
-The factory optimizes itself. Agents analyze their own performance, identify bottlenecks, and generate improvements.
-
-**Prerequisites:** Layer 3 complete.
-
-## Current Focus
-
-Track C: Building the FORGE Wiki as a dogfooding showcase — a real web application that demonstrates every language primitive.
+See the FORGE repository roadmap for issue-level status.

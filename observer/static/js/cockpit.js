@@ -192,11 +192,10 @@ var ForgeCockpit = (function () {
       return;
     }
 
-    // The tracer's `event_emit` trace shape collides the trace-type label
-    // with the FORGE event name under `evt.event` (see mastery.js:448).
-    // Treat a bare domain event name as a refresh cue too — covers cases
-    // where HandlerCompleted was dropped under backpressure.
-    if (REFRESH_HANDLERS[evt.event] && evt.source_agent) {
+    // event_emit frames carry the trace type under `event` and the FORGE
+    // event name under `event_name`. Treat a domain event as a refresh cue
+    // too — covers cases where HandlerCompleted was dropped under backpressure.
+    if (evt.event === 'event_emit' && REFRESH_HANDLERS[evt.event_name] && evt.source_agent) {
       refresh();
     }
   }

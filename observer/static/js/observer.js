@@ -14,7 +14,7 @@ var ForgeObserver = (function () {
   var views = {};
 
   var STORAGE_KEY = 'forge-observer-server';
-  var DEFAULT_URL = 'http://localhost:3001';
+  var DEFAULT_URL = 'http://localhost:3000';
   var connecting = false;
   var serverConnected = false; // true once topology fetch succeeds
 

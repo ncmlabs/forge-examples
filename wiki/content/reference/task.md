@@ -31,15 +31,19 @@ task summarize
 
 ## Failure Handling
 
-Tasks can declare failure behavior with `if_fails`:
+Tasks can declare failure behavior with an `if fails` block:
 
 ```forge
 task risky_analysis
   needs data: Text
   gives Text
-  if_fails: give "Analysis unavailable"
   do
-    give reason "Analyze: {data}"
+    result = reason "Analyze: {data}"
+    when result.sure -> give result
+    when result.unsure -> give result
+    else -> give "Could not analyze."
+  if fails
+    give "Analysis unavailable"
 ```
 
 ## Key Properties

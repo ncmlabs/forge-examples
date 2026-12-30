@@ -79,7 +79,7 @@ var ForgeCosts = (function () {
   }
 
   function renderOpTable() {
-    var tbody = opTable.querySelector('tbody');
+    var tbody = opTable;
     var ops = Object.keys(state.by_operation);
     if (ops.length === 0) {
       tbody.innerHTML = '<tr><td colspan="6" class="text-center opacity-40 py-4">No data yet</td></tr>';
@@ -100,7 +100,7 @@ var ForgeCosts = (function () {
   }
 
   function renderAgentTable() {
-    var tbody = agentTable.querySelector('tbody');
+    var tbody = agentTable;
     var agents = Object.keys(state.by_agent);
     if (agents.length === 0) {
       tbody.innerHTML = '<tr><td colspan="5" class="text-center opacity-40 py-4">No data yet</td></tr>';
@@ -124,7 +124,7 @@ var ForgeCosts = (function () {
   }
 
   function renderProviderTable() {
-    var tbody = providerTable.querySelector('tbody');
+    var tbody = providerTable;
     var keys = Object.keys(state.by_provider_model);
     if (keys.length === 0) {
       tbody.innerHTML = '<tr><td colspan="4" class="text-center opacity-40 py-4">No data yet</td></tr>';

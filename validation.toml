@@ -262,15 +262,6 @@ reason = "runs `npx skills find` and requires network access"
 # ── Web showcases (known broken until ported) ──────────────────
 
 [[cases]]
-name = "observer web example"
-paths = [
-  "observer/server.forge",
-  "observer/shared.forge",
-]
-check = "ok"
-broken = "uses the removed `Html` type and static web stack (#485); port pending"
-
-[[cases]]
 name = "sentinel web example"
 paths = [
   "sentinel/server.forge",
@@ -364,7 +355,7 @@ merge = true
 manifest = "tictactoe/test/forge.project.toml"
 run = "mock"
 
-# ── Wiki showcase (server known broken until ported) ───────────
+# ── Wiki showcase (JSON API + static front end) ────────────────
 
 [[cases]]
 name = "wiki multi-file example"
@@ -375,7 +366,20 @@ paths = [
 check = "ok"
 merge = true
 config = "wiki/forge.config.toml"
-broken = "uses the removed `Html` type and static web stack (#485); port pending"
+reason = "server system with endpoints; has no standalone fn main"
+
+[[cases]]
+name = "wiki_logic"
+paths = [
+  "wiki/test/logic_test.forge",
+  "wiki/server.forge",
+  "wiki/shared.forge",
+]
+check = "ok"
+merge = true
+manifest = "wiki/test/forge.project.toml"
+config = "wiki/forge.config.toml"
+run = "mock"
 
 [[cases]]
 name = "wiki client boundary example"

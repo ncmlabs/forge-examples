@@ -1,38 +1,24 @@
 # FORGE Wiki — configuration
-# Start: forge serve examples/wiki/server.forge -s examples/wiki/shared.forge --watch
+# Start: forge serve wiki/server.forge -s wiki/shared.forge
+# The mock provider works without credentials. For real answers, set the
+# default to wiki-provider, uncomment its block, and export ANTHROPIC_API_KEY.
 
 [llm]
-default = "wiki-provider"
-
-[providers.wiki-provider]
-type = "anthropic"
-model = "claude-sonnet-4-20250514"
-api_key = "${ANTHROPIC_API_KEY}"
-timeout_secs = 60
+default = "mock"
 
 [providers.mock]
 type = "mock"
 model = "mock-model"
 
-# Uncomment for real embeddings with Ollama:
-# [providers.ollama]
-# type = "ollama"
-# base_url = "http://localhost:11434/v1"
-# model = "gemma3:4b"
-#
-# [embeddings]
-# provider = "ollama"
-# model = "nomic-embed-text"
-# dimensions = 768
+# [providers.wiki-provider]
+# type = "anthropic"
+# model = "claude-sonnet-5-6"
+# api_key = "${ANTHROPIC_API_KEY}"
+# timeout_secs = 60
 
-[embeddings]
-provider = "mock"
-dimensions = 64
+[storage]
+root = ".forge-data"
 
 [server]
 host = "127.0.0.1"
 port = 3000
-
-[server.static]
-root = "wiki/static"
-prefix = "/static"

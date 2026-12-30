@@ -25,6 +25,7 @@ A `warden` supervises a group of agents, detecting failures and responding accor
 | `crash` | Agent handler throws a runtime error |
 | `stuck` | Agent repeats the same response pattern |
 | `hallucination` | Repeated low-confidence responses |
+| `contradiction` | Verification detects contradictory results |
 | `timeout` | Handler exceeds time limit |
 | `budget` | Token budget exhausted |
 
@@ -65,10 +66,24 @@ warden wiki_supervisor
 
   on timeout: restart, self
 
+  on contradiction: escalate, self
+
   on budget: downgrade, self
     after 2: escalate
 
   max_retries 10 per 1h then escalate
+
+agent search_agent
+  on start
+    say "Search agent ready."
+
+agent content_manager
+  on start
+    say "Content manager ready."
+
+agent qa_agent
+  on start
+    say "QA agent ready."
 ```
 
 ## Escalation Ladder

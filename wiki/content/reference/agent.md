@@ -32,6 +32,13 @@ Agents are the core building block for stateful AI processes. They maintain memo
 ## Example
 
 ```forge
+event UserMessage
+  text: Text
+
+states AssistantPhase
+  idle -> active when message_received
+  active -> idle when idle_timeout
+
 agent assistant
   lifecycle: AssistantPhase
   memory

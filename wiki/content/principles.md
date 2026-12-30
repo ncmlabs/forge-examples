@@ -7,8 +7,7 @@ FORGE is built on nine non-negotiable principles. These are not aspirations — 
 Every oracle call returns `uncertain<T>`. There is no way to silently treat an LLM response as deterministic truth.
 
 ```forge
-result = reason "What is 2+2?"
-# result is uncertain — you MUST handle it
+result = reason "What is 2+2?"  # uncertain — you MUST handle it
 when result.sure -> say "Confident: {result}"
 when result.unsure -> say "Not sure: {result}"
 else -> say "Cannot determine"
@@ -19,11 +18,11 @@ else -> say "Cannot determine"
 `pure` functions cannot call LLMs. The compiler enforces this at compile time.
 
 ```forge
+# This is guaranteed deterministic — no oracle calls possible
 pure format_report
   needs data: Text
   gives Text
   do
-    # This is guaranteed deterministic — no oracle calls possible
     give "=== Report ===\n{data}"
 ```
 
@@ -55,7 +54,7 @@ warden supervisor
 
 ## VI. Self-Reference
 
-The language is writable by agents. FORGE programs can generate FORGE programs — the bridge to Layer 2 (toolkit agents).
+The language is writable by agents. FORGE programs can generate FORGE programs — the basis for agent-authored tooling.
 
 ## VII. Human Ceiling
 

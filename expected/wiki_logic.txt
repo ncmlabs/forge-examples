@@ -1,0 +1,19 @@
+Seeded: test-page
+Seeded: example-page
+get known: ok | Test Page
+get fallback: ok | example-page
+get missing: not_found
+get empty: missing_slug
+pages: 2 ok first=example-page:example-page second=test-page:Test Page
+slugs: example-page,test-page
+search empty: empty_query unknown
+search ok: ok sure query=task results=mock response
+ask empty: empty_question unknown answer=No question was provided.
+ask ok: ok sure answer=mock response sources=
+cited: task-guide
+finalize sure: ok sure answer=mock response sources=
+finalize unsure: ok unsure answer=FORGE has tasks sources=0
+finalize unknown: unknown unknown answer=The wiki does not have enough information to answer that reliably. sources=0
+outcome partial: ok sure pages=auto-reference
+outcome none: not_stored unknown pages=0
+verify: header=true pass_row=true
