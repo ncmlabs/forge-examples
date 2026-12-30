@@ -265,7 +265,7 @@ def main() -> int:
             report_failure(exc, log_path)
             return 1
 
-    print("OK: sensei API check passed (10 endpoints, 2 webhooks, async knowledge)")
+    print("OK: sensei API check passed (11 endpoints, 2 webhooks, async knowledge)")
     return 0
 
 

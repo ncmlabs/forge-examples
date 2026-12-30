@@ -108,7 +108,7 @@ git metrics, recent commits, scan health, and the asynchronously stored
 analyst insight).
 
 `scripts/check_sensei_api.py` starts `forge serve` for sensei with the mock
-provider in a temporary `HOME` and working directory, then verifies all ten JSON
+provider in a temporary `HOME` and working directory, then verifies all eleven JSON
 endpoints and two webhooks (status codes, JSON field names/types, validation
 errors, honest confidence/unavailable wording, external mastery updates,
 batch/self assessment, and asynchronous knowledge storage). The three API checks
