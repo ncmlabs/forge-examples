@@ -1,0 +1,9 @@
+=== Debate: AI should be open source ===
+FOR: mock response
+AGAINST: mock response
+Argument: mock response
+Argument: mock response
+Pipe test - FOR score: 1
+Try-or fallback: fallback: index out of range
+Contains test: false
+Verdict: mock response (FOR scored 1, AGAINST scored 1)

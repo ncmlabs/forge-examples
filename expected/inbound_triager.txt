@@ -1,0 +1,19 @@
+=== Inbound Triager Agent ===
+Subscribes to: SlackMention, IssueCreated, PRReviewNeeded
+
+Testing classification tasks with sample data...
+
+Detected project: mock response
+Handleability: mock response
+Action: mock response
+Escalation context: mock response
+
+=== Classification tests complete ===
+
+--- Live Slack integration test ---
+--- Live triage: simulating SlackMention ---
+  Project: mock response
+  Handleability: mock response
+  Slack escalation failed
+Verdict: PASS: escalated (mock response) — project=mock response
+=== All tests complete ===

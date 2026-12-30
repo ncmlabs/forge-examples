@@ -1,0 +1,11 @@
+=== PR History Miner ===
+Mines merged PRs from a GitHub repo into a knowledge store.
+Decision-history entries enable T2.2 (reviewer consults prior decisions).
+
+Usage (server mode):
+  cargo run -- serve --manifest examples/agents/pr-history-miner/forge.project.toml examples/agents/pr-history-miner/main.forge --port 3220
+
+Trigger mining:
+  curl -X POST http://localhost:3220/mine -d 'repo=ncmlabs/forge'
+
+=== Ready ===

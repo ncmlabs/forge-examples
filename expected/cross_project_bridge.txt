@@ -1,0 +1,2 @@
+### cross-project bridge demo (#335) ###
+register the secret with `forge wake rotate --agent mastermind --trigger pr_merged`

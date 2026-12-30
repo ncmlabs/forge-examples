@@ -1,0 +1,3 @@
+=== Slack Responder Agent ===
+Polling #test for @mentions...
+mock response
