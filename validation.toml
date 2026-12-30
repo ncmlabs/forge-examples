@@ -10,13 +10,13 @@
 # `run_error = "<substring>"` means the mock run must fail with a runtime error
 # containing that text instead of succeeding.
 # `run = "live_only"` means runtime execution requires external agents,
-# providers, credentials, or side effects; it is skipped here.
+# providers, credentials, or side effects; the file is still checked, but the
+# run is skipped.
 # `build = true` runs `forge build --dry-run`; the generated Rust project is
 # checked for kind and validity, not compiled (see README).
 # `broken = "<reason>"` marks a known-broken showcase. It is still checked and
 # shown as BROKEN, but a broken case that passes fails the validator so the
-# marker cannot go stale. Only wiki, sentinel, observer and forge-sensei may
-# carry it.
+# marker cannot go stale.
 # `reason = "<text>"` documents why a checked-only example has no mock run.
 
 # ── Agents ─────────────────────────────────────────────────────
@@ -352,6 +352,17 @@ merge = true
 manifest = "tictactoe/forge.project.toml"
 build = true
 reason = "multi-file game system with no standalone fn main entry point; forge build detects AgentCli"
+
+[[cases]]
+name = "tictactoe_logic"
+paths = [
+  "tictactoe/test/logic_test.forge",
+  "tictactoe/platform.forge",
+]
+check = "ok"
+merge = true
+manifest = "tictactoe/test/forge.project.toml"
+run = "mock"
 
 # ── Wiki showcase (server known broken until ported) ───────────
 

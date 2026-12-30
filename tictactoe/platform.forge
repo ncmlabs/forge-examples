@@ -1,10 +1,6 @@
-use
-  llm.reason
-  llm.classify
-
 pure check_winner
   needs board: Text[9]
-  gives Text
+  gives Winner or Draw or Continue
   do
     for line in winning_lines(board)
       if line.all_same and line.first != "_"
@@ -22,14 +18,16 @@ pure next_player
     else
       give "X"
 
-# Fallback move for the AI opponent when the analysis oracle is unsure
-task pick_random
+# Deterministic fallback for the AI opponent when the analysis oracle is unsure:
+# the first free cell, or -1 when the board is full.
+pure first_free_cell
   needs board: Text[9]
-  gives Text
+  gives Number
   do
-    move = reason "Pick a random empty cell index (0-8) for O on this board: {board}. Reply with only the index."
-    when move.sure -> give move
-    else -> give "4"
+    for i in [0, 1, 2, 3, 4, 5, 6, 7, 8]
+      if board[i] == "_"
+        give i
+    give -1
 
 contract GameRoom
   can join(player: Text) -> Text

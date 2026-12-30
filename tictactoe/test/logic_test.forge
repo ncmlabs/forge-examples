@@ -1,0 +1,26 @@
+pure describe_winner
+  needs board: Text[9]
+  gives Text
+  do
+    match check_winner(board)
+      Winner(who) -> give "winner {who}"
+      Draw -> give "draw"
+      Continue -> give "continue"
+      _ -> give "unexpected"
+
+fn main
+  say "empty free: {first_free_cell(["_", "_", "_", "_", "_", "_", "_", "_", "_"])}"
+  say "taken free: {first_free_cell(["X", "O", "X", "_", "_", "_", "_", "_", "_"])}"
+  say "full free: {first_free_cell(["X", "O", "X", "O", "X", "O", "O", "X", "O"])}"
+  say "empty winner: {describe_winner(["_", "_", "_", "_", "_", "_", "_", "_", "_"])}"
+  say "top row: {describe_winner(["X", "X", "X", "_", "_", "_", "_", "_", "_"])}"
+  say "middle row: {describe_winner(["_", "_", "_", "O", "O", "O", "_", "_", "_"])}"
+  say "bottom row: {describe_winner(["_", "_", "_", "_", "_", "_", "X", "X", "X"])}"
+  say "left column: {describe_winner(["X", "_", "_", "X", "_", "_", "X", "_", "_"])}"
+  say "middle column: {describe_winner(["_", "O", "_", "_", "O", "_", "_", "O", "_"])}"
+  say "right column: {describe_winner(["_", "_", "X", "_", "_", "X", "_", "_", "X"])}"
+  say "main diagonal: {describe_winner(["O", "_", "_", "_", "O", "_", "_", "_", "O"])}"
+  say "other diagonal: {describe_winner(["_", "_", "X", "_", "X", "_", "X", "_", "_"])}"
+  say "draw: {describe_winner(["X", "O", "X", "X", "O", "O", "O", "X", "X"])}"
+  say "next X: {next_player("X")}"
+  say "next O: {next_player("O")}"

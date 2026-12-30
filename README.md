@@ -10,23 +10,28 @@ These folders were imported verbatim from `ncmlabs/forge` `examples/` at commit
 
 ## CI and FORGE versions
 
-CI validates the examples against FORGE `development`:
+CI validates the examples in one job whose FORGE revision depends on the event
+that started it:
 
-- **Pinned (pull requests and pushes to `main`)**: checks out the commit in
-  `FORGE_REF`, prints it, builds FORGE from source with stable Rust, runs the
-  validator self-tests, then validates all examples.
-- **Nightly (`schedule` and `workflow_dispatch`)**: checks out the latest tip of
-  the `development` branch, prints the commit used, builds FORGE from source,
-  runs the self-tests and validates all examples. A broken example fails the
-  job; it is not allowed to pass silently.
+- **Pull requests and pushes to `main`**: checks out the fixed commit in
+  `FORGE_PINNED`, verifies the checked-out SHA, prints it, builds FORGE from
+  source with stable Rust, runs the validator self-tests, then validates all
+  examples.
+- **Nightly (`schedule`) and manual (`workflow_dispatch`)**: checks out the
+  latest tip of the `development` branch, prints the commit used, and runs the
+  same build, self-tests, and validation. A broken example fails the job; it is
+  not allowed to pass silently.
 
-The pinned commit lives in one place:
+Cache keys include the selected channel (`pinned` or `development`), and each
+channel restores only its own keys, so a nightly build never writes into a
+cache entry that the fixed-commit validation reads. The pinned commit lives in
+one place:
 
 ```yaml
 # .github/workflows/validate.yml
 env:
   FORGE_REPO: https://github.com/ncmlabs/forge.git
-  FORGE_REF: e131678f654c0223598e11e97850762b05b6e92c
+  FORGE_PINNED: e131678f654c0223598e11e97850762b05b6e92c
 ```
 
 The v0.2.0 release binary is no longer used by validation: the examples target
@@ -50,7 +55,7 @@ The last commit validated with v0.2.0 is
 | `scripts/` | `validate.py` (example validator) and `test_validate.py` (its self-tests). |
 | `skill_project/` | Project-level skill declarations in `forge.project.toml`. |
 | `skills/` | Skill trees used by the examples (`slack`, `github`, `ollama`) plus a GitHub-skill demo driving `gh` CLI operations. |
-| `tictactoe/` | Multi-agent tic-tac-toe game system (platform, room agent, AI opponent, matchmaking). |
+| `tictactoe/` | Multi-agent tic-tac-toe game system (platform, room agent, AI opponent, matchmaking). `platform.forge` has a deterministic `pure first_free_cell` fallback (`-1` on a full board) and a tagged `check_winner` result; `tictactoe/test` mock-runs the game logic. |
 | `wiki/` | A documentation wiki built entirely in FORGE: browse, confidence-gated search, LLM answers and generated reference docs. |
 
 ## Running an example
@@ -88,41 +93,43 @@ diagnostic that does not match.
 
 `scripts/validate.py`:
 
-- Rejects `pending` cases and unknown manifest fields. Every `.forge` file in
-  the working tree (tracked or new, excluding paths with a `static` component,
-  matching the FORGE example discovery rule) must be listed in a case's `paths`
-  or in a manifest's `[build]` entry/sources; otherwise the validator fails and
-  names the unlisted file.
+- Rejects manifest fields it does not know (including the retired `pending`),
+  duplicate case names, and invalid `check`/`run` values. Field types are not
+  validated separately; a wrong type may simply raise. Every `.forge` file git
+  reports (tracked or new, excluding ignored files) must be listed in a case's
+  `paths` or in a manifest's `[build]` entry/sources; otherwise the validator
+  fails and names the unlisted file.
 - Runs each `forge` invocation with a sanitized environment: a fresh empty
   `HOME`, `TMPDIR` inside the validator's temporary directory, `PATH=/usr/bin:/bin`,
   and only `FORGE_CONFIG` / `FORGE_MOCK=1` when the case asks for them. Inherited
   provider, API-key, and user configuration variables are not passed through.
   Mock runs use a per-case working directory so runtime state does not leak
   between cases or into the checkout.
-- Uses `forge check --json` and handles exit codes 0 (success), 1 (errors), and
-  2 (warnings only). `check = "ok"` rejects errors and runtime failures and
-  allows warnings for check-only cases (counted and reported). A mock-runnable
-  case must be warning-free before it is run. `check = "error"` requires error
-  diagnostics and every `expect` entry to match a reported diagnostic code or
-  message.
+- Uses `forge check --json` and evaluates the exit code, `status`, and
+  diagnostics independently for each invocation (exit codes outside 0, 1, and
+  2 or unknown statuses are reported). `check = "ok"` rejects errors and runtime
+  failures and allows warnings for check-only cases (counted and reported). A
+  mock-runnable case must be warning-free before it is run. `check = "error"`
+  requires error diagnostics and every `expect` entry to match a reported
+  diagnostic code or message.
 - Runs `run = "mock"` cases with `FORGE_MOCK=1 forge run --json` and compares the
   joined `data.output` lines with `expected/<name>.txt` (trailing newlines are
   ignored). `run_error` expects a runtime failure containing the given text
   instead; the `command_timeout` case uses this with an empty expected file.
-  `run = "live_only"` cases are skipped because they need external adapters,
-  providers, credentials, or side effects.
+  `run = "live_only"` cases still go through the same check; when it passes the
+  run is skipped, the case is printed as passed with `run skipped: live_only`,
+  and the summary counts it as passed (the `skipped` count stays 0).
 - Runs `build = true` cases with `forge build --dry-run --json` and checks the
-  exit status and detected program kind (`Executable`, `Server`, `AgentCli`).
-  The build cases cover all three kinds, including manifest-based projects.
-  Compiling one generated program takes about 70 seconds and generated target
-  artifacts are not reused between programs, so compiling every build case
-  would take more than two minutes per validation run; the validator therefore
-  validates the generated project without compiling it. To produce a binary,
-  run `forge build <file-or-manifest>` manually.
+  exit code, status, and detected program kind (`Executable`, `Server`,
+  `AgentCli`). The build cases cover all three kinds, including manifest-based
+  projects. Compiling one generated program takes about 70 seconds and
+  generated target artifacts are not reused between programs, so compiling
+  every build case would take more than two minutes per validation run; the
+  validator therefore validates the generated project without compiling it. To
+  produce a binary, run `forge build <file-or-manifest>` manually.
 - Checks `broken` cases and reports them as `BROKEN` when they fail as expected.
   A broken case that passes fails the validator so the marker cannot go stale.
-  `broken` is only allowed for the `wiki`, `sentinel`, `observer`, and
-  `forge-sensei` showcases.
+  The four broken web showcases below use this marker.
 
 ### `validation.toml` fields
 
@@ -138,7 +145,7 @@ diagnostic that does not match.
 | `run` | `"mock"`, `"live_only"`, or omitted for check-only cases. |
 | `run_error` | For `run = "mock"`, a substring the expected runtime error must contain. |
 | `build` | `true` runs `forge build --dry-run --json` for the case. |
-| `broken` | Reason a showcase is known broken; only allowed on the four showcases above. |
+| `broken` | Reason a showcase is known broken; it is still checked. |
 | `reason` | Why a case is check-only (or a note when it is also a build case). |
 
 ## Broken web showcases
