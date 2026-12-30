@@ -6,7 +6,6 @@
 #
 # Usage: bash scripts/pretrain-sensei.sh [--force] [--dry-run]
 set -euo pipefail
-shopt -s globstar nullglob
 
 SENSEI_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 REPO_ROOT="$(cd "$SENSEI_ROOT/.." && pwd)"
