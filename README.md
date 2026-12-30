@@ -15,8 +15,8 @@ that started it:
 
 - **Pull requests and pushes to `main`**: checks out the fixed commit in
   `FORGE_PINNED`, verifies the checked-out SHA, prints it, builds FORGE from
-  source with stable Rust, runs the validator self-tests, then validates all
-  examples.
+  source with stable Rust, runs the validator self-tests, validates all
+  examples, and runs the wiki and sentinel API smoke tests.
 - **Nightly (`schedule`) and manual (`workflow_dispatch`)**: checks out the
   latest tip of the `development` branch, prints the commit used, and runs the
   same build, self-tests, and validation. A broken example fails the job; it is
@@ -49,10 +49,10 @@ The last commit validated with v0.2.0 is
 | `expected/` | Expected mock-run output, one `<case name>.txt` file per `run = "mock"` case. |
 | `forge-sensei/` | FORGE language learning agent: server (agent, flows, web UI with `Html` templates and static assets), client, and its install/pretrain scripts. Imported from `ncmlabs/forge` `workflows/` at `c8c3b1e` (forge#485); scripts still use the old `workflows/forge-sensei` paths until the post-v0.3 refactor. |
 | `observer/` | Static single-page runtime inspector that connects to any running FORGE server's `/__forge/*` endpoints and SSE trace — wardens, confidence, token economy, stuck detection, knowledge stores. Served with any static file server; no FORGE wrapper server. |
-| `sentinel/` | "AI-Powered Repo Health Dashboard" — FORGE monitoring FORGE, exercising exec, the skill bridge and `>>` composition. |
+| `sentinel/` | Typed JSON repository-health API (git metrics, health panel, `exec >> reason` analysis, `repo_scan` flow, analyst insight) with a dependency-free static page and links to the Observer views; exercises exec, the skill bridge, pools, agents, and `>>` composition. |
 | `server/` | Smallest HTTP server: one `endpoint` backed by a task. |
 | `session/` | Session intrinsics: status, hooks, isolate (git-worktree sandbox), placeholder lifecycle, verification contracts and contradiction detection, plus live Claude/Codex engine variants. |
-| `scripts/` | `validate.py` (example validator), `test_validate.py` (its self-tests), and `check_wiki_api.py` (wiki JSON API smoke test). |
+| `scripts/` | `validate.py` (example validator), `test_validate.py` (its self-tests), `api_check.py` (shared `forge serve` smoke-test helpers), `check_wiki_api.py` (wiki JSON API smoke test), and `check_sentinel_api.py` (sentinel JSON API smoke test). |
 | `skill_project/` | Project-level skill declarations in `forge.project.toml`. |
 | `skills/` | Skill trees used by the examples (`slack`, `github`, `ollama`) plus a GitHub-skill demo driving `gh` CLI operations. |
 | `tictactoe/` | Multi-agent tic-tac-toe game system (platform, room agent, AI opponent, matchmaking). `platform.forge` has a deterministic `pure first_free_cell` fallback (`-1` on a full board) and a tagged `check_winner` result; `tictactoe/test` mock-runs the game logic. |
@@ -85,6 +85,7 @@ the `FORGE` binary:
 python3 scripts/test_validate.py
 FORGE=/path/to/forge python3 scripts/validate.py
 FORGE=/path/to/forge python3 scripts/check_wiki_api.py
+FORGE=/path/to/forge python3 scripts/check_sentinel_api.py
 ```
 
 `scripts/test_validate.py` runs the validator against a fake `forge` executable
@@ -95,8 +96,16 @@ diagnostic that does not match.
 `scripts/check_wiki_api.py` starts `forge serve` for the wiki with the mock
 provider in a temporary directory, then verifies all six JSON endpoints
 (status codes, field names/types, empty/missing inputs, source attribution,
-confidence fields, and the pages stored by `/generate`). The CI workflow runs it
-after the example validator.
+confidence fields, and the pages stored by `/generate`).
+
+`scripts/check_sentinel_api.py` creates a small temporary git repository
+(11 commits on `development`, one unmerged branch, `src/main.rs` with four
+lines), starts `forge serve` there with the mock provider, and verifies all
+four sentinel endpoints (status codes, field names/types, unavailable states,
+git metrics, recent commits, scan health, and the asynchronously stored
+analyst insight). Both API checks import the shared startup and JSON
+assertion helpers from `scripts/api_check.py` (standard library only). The CI
+workflow runs both after the example validator.
 
 `scripts/validate.py`:
 
@@ -136,7 +145,7 @@ after the example validator.
   produce a binary, run `forge build <file-or-manifest>` manually.
 - Checks `broken` cases and reports them as `BROKEN` when they fail as expected.
   A broken case that passes fails the validator so the marker cannot go stale.
-  The two broken web showcases below use this marker.
+  The broken web showcase below uses this marker.
 
 ### `validation.toml` fields
 
@@ -155,26 +164,29 @@ after the example validator.
 | `broken` | Reason a showcase is known broken; it is still checked. |
 | `reason` | Why a case is check-only (or a note when it is also a build case). |
 
-## Broken web showcases
+## Web showcase status
 
-The multi-file `sentinel` and `forge-sensei` showcases still use the removed
-`Html` type, `{!expr}` interpolation, `markdown.render`, and/or the static web
-stack ([ncmlabs/forge#485](https://github.com/ncmlabs/forge/issues/485)). They
-are marked `broken` in `validation.toml` until ported. `wiki/client.forge` and
-the `forge-sensei` single-file and client workflows still pass the checker and
-are validated separately.
+The multi-file `forge-sensei` showcase still uses the removed `Html` type,
+`{!expr}` interpolation, `markdown.render`, and/or the static web stack
+([ncmlabs/forge#485](https://github.com/ncmlabs/forge/issues/485)). It is
+marked `broken` in `validation.toml` until ported. `wiki/client.forge` and the
+`forge-sensei` single-file and client workflows still pass the checker and are
+validated separately.
 
-The `wiki` and `observer` showcases were ported off the removed HTML stack:
-`wiki` now exposes typed JSON endpoints and serves its static front end
-separately (its task logic has a mock-run case and an API smoke test), and
-`observer` is a standalone static SPA that consumes the runtime's existing
-introspection endpoints. See their READMEs for run instructions and port notes.
+The `wiki`, `observer`, and `sentinel` showcases were ported off the removed
+HTML stack: `wiki` and `sentinel` now expose typed JSON endpoints and serve
+their static front ends separately (each has a mock-run logic case and an API
+smoke test), and `observer` is a standalone static SPA that consumes the
+runtime's existing introspection endpoints. See their READMEs for run
+instructions and port notes.
 
 ## Known limitations
 
-- The `sentinel` and `forge-sensei` multi-file web showcases above are known
-  broken until ported (#485). The wiki no longer includes its old untyped
-  semantic-search demo endpoints or server-side HTML routes.
+- The `forge-sensei` multi-file web showcase above is known broken until ported
+  (#485). The wiki no longer includes its old untyped semantic-search demo
+  endpoints or server-side HTML routes, and the sentinel no longer includes its
+  old HTML pages, duplicated observer assets, or untyped `api_health` and
+  `api_commits` endpoints.
 - Generated Rust projects are validated and kind-checked with
   `forge build --dry-run`, not compiled, for the timing reason above.
 - Mock runs validate output only; cases that need real Slack/GitHub adapters,
