@@ -2,7 +2,7 @@
 task run_pwd
   gives Text
   do
-    result = command "pwd" in "/tmp"
+    result = command "pwd" in "/usr"
     when result.sure -> give result.stdout
     else -> give "FAILED"
 
