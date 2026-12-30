@@ -42,9 +42,13 @@ forge run hello.forge
 Create `forge.config.toml` to set your LLM provider:
 
 ```toml
-[provider]
-name = "anthropic"
-model = "claude-sonnet-4-20250514"
+[llm]
+default = "anthropic"
+
+[providers.anthropic]
+type = "anthropic"
+model = "claude-sonnet-5-6"
+api_key = "${ANTHROPIC_API_KEY}"
 ```
 
 Supported providers: Anthropic, OpenAI, Ollama, Groq.

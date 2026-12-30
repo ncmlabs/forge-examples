@@ -33,6 +33,7 @@ type Answer
 type GeneratedDocs
   result: Text
   pages: Text[]
+  confidence: Text
   status: Text
 
 type FactCheck

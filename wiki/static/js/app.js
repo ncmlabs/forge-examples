@@ -541,8 +541,10 @@
           });
           sourcesBox.appendChild(list);
           answerCard.appendChild(sourcesBox);
-        } else if (result.data.status === 'unknown') {
-          answerCard.appendChild(el('p', 'muted', 'No sources met the confidence threshold.'));
+        } else {
+          answerCard.appendChild(el('p', 'muted', result.data.confidence === 'unsure'
+            ? 'This unsure answer names no source page.'
+            : 'This answer names no source page.'));
         }
         resultArea.replaceChildren(answerCard);
       }

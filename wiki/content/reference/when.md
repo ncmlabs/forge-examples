@@ -40,10 +40,10 @@ task answer
 ## Custom Thresholds
 
 ```forge
-when result.sure(0.95) -> give result
+when result.sure(above: 0.95) -> give result
 ```
 
-The `.sure(threshold)` form lets you set a custom minimum confidence.
+The `.sure(above: threshold)` form lets you set a custom minimum confidence.
 
 ## Key Properties
 

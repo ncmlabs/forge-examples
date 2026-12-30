@@ -134,7 +134,7 @@ def check_wiki(base: str, seeded_pages: int) -> None:
     expect(empty_search["status"] == "empty_query", f"/search empty status: {empty_search['status']!r}")
     expect(empty_search["confidence"] == "unknown", f"/search empty confidence: {empty_search['confidence']!r}")
 
-    # /ask — mock success with sources, plus empty-question error.
+    # /ask — mock success; the mock answer links no page, so sources is empty.
     ask_fields = {"question": str, "answer": str, "confidence": str, "sources": list, "status": str}
     answer = expect_object(
         "GET /ask?question=What is a task?",
@@ -144,7 +144,7 @@ def check_wiki(base: str, seeded_pages: int) -> None:
     expect(answer["confidence"] in ("sure", "unsure"), f"/ask confidence: {answer['confidence']!r}")
     expect(bool(answer["answer"]), "/ask returned empty answer")
     sources = expect_list_str("/ask.sources", answer["sources"])
-    expect(bool(sources), "/ask returned no sources")
+    expect(sources == [], f"/ask mock answer cites no page, got sources: {sources!r}")
     expect(set(sources) <= set(slugs), f"/ask sources contain unknown slugs: {set(sources) - set(slugs)}")
     empty_ask = expect_object("GET /ask?question=", expect_status(query("/ask", {"question": ""}), 400), ask_fields)
     expect(empty_ask["status"] == "empty_question", f"/ask empty status: {empty_ask['status']!r}")
@@ -167,12 +167,14 @@ def check_wiki(base: str, seeded_pages: int) -> None:
     )
     expect(fact_empty["status"] == "missing_slug", f"/fact_check empty status: {fact_empty['status']!r}")
 
-    # /generate — stores two pages, which must appear in /pages and /page.
+    # /generate — mock confidence is sure, so both generated pages are stored.
     generated = expect_object(
         "GET /generate", expect_status(base + "/generate", 200),
-        {"result": str, "pages": list, "status": str},
+        {"result": str, "pages": list, "confidence": str, "status": str},
     )
     expect(generated["status"] == "ok", f"/generate status: {generated['status']!r}")
+    expect(generated["confidence"] in ("sure", "unsure"),
+           f"/generate confidence: {generated['confidence']!r}")
     expect(bool(generated["result"]), "/generate returned empty result")
     expect(generated["pages"] == ["auto-reference", "fact-check-report"],
            f"/generate pages: {generated['pages']!r}")
@@ -182,8 +184,9 @@ def check_wiki(base: str, seeded_pages: int) -> None:
         {"pages": list, "count": float, "status": str},
     )
     expect(after["status"] == "ok", f"/pages after generate status: {after['status']!r}")
-    expect(after["count"] == seeded_pages + 2,
-           f"/pages count after /generate: expected {seeded_pages + 2}, got {after['count']}")
+    expected_count = seeded_pages + len(generated["pages"])
+    expect(after["count"] == expected_count,
+           f"/pages count after /generate: expected {expected_count}, got {after['count']}")
     expect(len(after["pages"]) == after["count"], "/pages after generate count mismatch")
     after_slugs = [page.get("slug") for page in after["pages"] if isinstance(page, dict)]
     expect(after_slugs == sorted(after_slugs), "/pages after generate is not sorted")

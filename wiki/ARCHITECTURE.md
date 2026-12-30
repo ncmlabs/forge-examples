@@ -46,8 +46,8 @@ flows, and supervision rather than HTML string templates.
 
 | Component | Primitive | Purpose |
 |-----------|-----------|---------|
-| `title_of` | `pure` | Deterministic title lookup from the first Markdown H1 — no LLM calls allowed |
-| `seed_page`, `get_page`, `list_pages`, `list_page_slugs`, `gather_docs` | `task` | Page storage, retrieval, listing, and document gathering |
+| `title_of`, `cited_sources`, `generation_outcome` | `pure` | Deterministic title lookup, cited-source filtering, and generated-doc outcome assembly — no LLM calls allowed |
+| `seed_page`, `get_page`, `list_pages`, `list_page_slugs`, `gather_docs`, `confidence_of` | `task` | Page storage, retrieval, listing, document gathering, and confidence-tier mapping |
 | `search_docs` | `task` | LLM search with `classify` + `reason` + `when` confidence gating |
 | `finalize_answer`, `answer_question` | `task` | LLM Q&A and confidence-tiered `Answer` records |
 | `content_manager` | `agent` | Stateful page CRUD with lifecycle, persistent memory, event emission |
@@ -107,6 +107,7 @@ GET /ask?question=...
   → sources = list_page_slugs()
   → draft = reason "..." with docs context
   → finalize_answer(question, draft, sources)
+      sources = cited_sources(draft, sources)
       when draft.sure   → {confidence:"sure",   status:"ok",      sources}
       when draft.unsure → {confidence:"unsure", status:"ok",      sources}
       else              → {confidence:"unknown",status:"unknown", sources:[]}
@@ -116,7 +117,9 @@ GET /ask?question=...
 `search_docs` follows the same tiering: empty queries return `400`
 (`empty_query`); `sure` and `unsure` return `status:"ok"`; the fallback returns
 `status:"no_results"` with a fixed message. `finalize_answer` branches on the
-`uncertain<Text>` metadata directly rather than matching words in the answer.
+`uncertain<Text>` metadata directly rather than matching words in the answer,
+and `cited_sources` keeps only slugs whose `/docs?slug=<slug>)` link appears in
+the answer, so `sources` names only pages the answer actually links to.
 
 ---
 
@@ -197,6 +200,7 @@ LLM (reason/classify)          FORGE task                JSON + static UI
 The JSON records expose only the confidence tier (`sure`, `unsure`, `unknown`);
 the typed FORGE source has no numeric confidence accessor. The browser app maps
 the tier to a badge and tooltip; it does not guess confidence from answer text.
+For model answers the tier is a coarse estimate, not a measured probability.
 
 ---
 
@@ -215,20 +219,27 @@ Wave 1:  extract_    extract_    extract_
     │         │          │
     └─────────┼──────────┘
               ▼
-Wave 2:  generate_reference  → data.store("page:auto-reference", ...)
+Wave 2:  generate_reference  → store page:auto-reference only if confidence
+                              is sure or unsure
               │
               ▼
-Wave 3:  fact_check          → verify_document(...) → data.store("page:fact-check-report", ...)
+Wave 3:  fact_check          → verify_document(reference) → store
+                              page:fact-check-report only if confidence is
+                              sure or unsure
               │
               ▼
-Wave 4:  publish          ← emit PageUpdated(slug: "auto-reference")
+Wave 4:  publish          ← emit PageUpdated if auto-reference was stored;
+                            return GeneratedDocs
 ```
 
 Each extraction stage uses `reason` with anti-hallucination guardrails ("Use
 ONLY what appears in the documentation. Do not invent syntax."). The
 `generate_reference` stage combines all extractions into a Markdown document,
-and `fact_check` verifies it through both pools before publishing. The
-endpoint returns a `GeneratedDocs` record listing the two stored page slugs.
+and `fact_check` verifies it through both pools before publishing; each
+fact-checker prompt checks the claim against the supplied document text. The
+endpoint returns a `GeneratedDocs` record listing only the pages actually
+stored, with the aggregate confidence (`sure`, `unsure`, or `unknown`) and
+`status: "ok"` or `status: "not_stored"` when nothing was stored.
 
 ---
 
@@ -238,7 +249,7 @@ Two pools with different strategies verify documentation:
 
 **`fact_check_panel`** — majority vote (2 of 3 must agree):
 - 3 `fact_checker` workers run in parallel
-- Each gets the same claim and returns YES/NO with explanation
+- Each gets the same claim plus the document text and returns YES/NO with explanation
 - `strategy: majority` — the consensus answer wins
 - 30s timeout with `fact_check_fallback` on expiry
 
@@ -259,7 +270,7 @@ The following table maps each primitive to its concrete use in the wiki:
 | # | Primitive | Where | Why |
 |---|-----------|-------|-----|
 | 1 | `task` | `server.forge`: content, search, QA, fact-check tasks | Data ops, LLM search/QA, claim verification |
-| 2 | `pure` | `title_of` | Deterministic title extraction — determinism boundary enforced |
+| 2 | `pure` | `title_of`, `cited_sources`, `generation_outcome` | Deterministic title, source, and outcome logic — determinism boundary enforced |
 | 3 | `flow` | `generate_docs` | Multi-stage doc generation with parallel extraction |
 | 4 | `agent` | `content_manager`, `search_agent`, `qa_agent` | Stateful content, search index, and QA agents |
 | 5 | `pool` | `fact_check_panel`, `fact_check_detail` | Parallel fact-checking with majority/all strategies |

@@ -82,7 +82,7 @@ export the key:
 ```toml
 [providers.wiki-provider]
 type = "anthropic"
-model = "claude-sonnet-4-20250514"
+model = "claude-sonnet-5-6"
 api_key = "${ANTHROPIC_API_KEY}"
 timeout_secs = 60
 ```
@@ -173,15 +173,20 @@ forms for endpoint calls.
 | `/page?slug=<slug>` | `Page` | `200` `{slug, title, content, status: "ok"}` | `400` `missing_slug`, `404` `not_found` |
 | `/search?q=<query>` | `SearchResponse` | `200` `{query, results, confidence, status: "ok"\|"no_results"}` | `400` `empty_query` |
 | `/ask?question=<q>` | `Answer` | `200` `{question, answer, confidence, sources, status: "ok"\|"unknown"}` | `400` `empty_question` |
-| `/generate` | `GeneratedDocs` | `200` `{result, pages, status: "ok"}` | — |
+| `/generate` | `GeneratedDocs` | `200` `{result, pages, confidence, status: "ok"\|"not_stored"}` | — |
 | `/fact_check?slug=<slug>` | `FactCheck` | `200` `{slug, report, status: "ok"}` | `400` `missing_slug`, `404` `not_found` |
 
 `/pages` returns `pages` sorted by slug; `count` is a JSON number. `/ask`
-returns the slug list in `sources` on successful answers (and an empty list for
-`unknown`). `/generate` runs the `generate_docs` flow and stores the generated
-pages `auto-reference` and `fact-check-report`; they appear in `/pages` and the
-sidebar immediately afterward. `/fact_check` returns the Markdown report in
-`report`.
+returns in `sources` only the page slugs the answer actually links to with
+`/docs?slug=<slug>)` links; pages it does not link to are omitted, and an
+answer that links no page has an empty `sources` list (the UI states that the
+answer names no source page). `/generate` runs the `generate_docs` flow and
+stores each generated page (`auto-reference`, `fact-check-report`) only when
+that document's confidence is `sure` or `unsure`; it returns in `pages` only
+the slugs actually stored, with the aggregate `confidence` and `status: "ok"`,
+or an empty `pages` list, `confidence: "unknown"`, and `status: "not_stored"`
+when no page was stored. Stored pages appear in `/pages` and the sidebar
+immediately afterward. `/fact_check` returns the Markdown report in `report`.
 
 Example calls:
 
@@ -204,7 +209,7 @@ type PageSummary   slug, title: Text
 type PageList      pages: PageSummary[], count: Number, status: Text
 type SearchResponse query, results, confidence, status: Text
 type Answer        question, answer, confidence, status: Text, sources: Text[]
-type GeneratedDocs result: Text, pages: Text[], status: Text
+type GeneratedDocs result: Text, pages: Text[], confidence: Text, status: Text
 type FactCheck     slug, report, status: Text
 ```
 
@@ -221,9 +226,12 @@ branch to the typed `confidence` field (`"sure"`, `"unsure"`, `"unknown"`):
   `status: "unknown"`.
 
 FORGE does not expose the numeric confidence value to source code or to the
-serialized JSON records, so the API exposes only the tier. The `mock` provider
-returns the fixed text `"mock response"` at high confidence; the logic test
-exercises the `unsure` and `unknown` branches explicitly.
+serialized JSON records, so the API exposes only the tier. `sure`/`unsure`
+comes from the confidence FORGE attaches to a model answer; for model answers
+this value is still a coarse estimate (ncmlabs/forge#814), not a measured
+probability. The `mock` provider returns the fixed text `"mock response"` at
+high confidence; the logic test exercises the `unsure` and `unknown` branches
+explicitly.
 
 ## Doc generation and fact checking
 
@@ -231,10 +239,14 @@ exercises the `unsure` and `unknown` branches explicitly.
 
 1. **scan_files** — passes the gathered page content into the flow
 2. **extract_tasks / extract_agents / extract_flows** — three parallel LLM extractions
-3. **generate_reference** — combines extractions into `page:auto-reference`
+3. **generate_reference** — combines extractions into `page:auto-reference` and
+   stores it only when the reference confidence is `sure` or `unsure`
 4. **fact_check** — verifies the reference through a 3-worker majority pool and
-   stores the report as `page:fact-check-report`
-5. **publish** — emits `PageUpdated` for `auto-reference`
+   stores the report as `page:fact-check-report` only when the report confidence
+   is `sure` or `unsure`; each worker checks the claim against the supplied
+   document text
+5. **publish** — emits `PageUpdated` for `auto-reference` only when it was
+   stored, and returns `GeneratedDocs` listing only the stored pages
 
 `GET /fact_check?slug=<slug>` verifies any page. `verify_document` extracts
 claims, asks `fact_check_panel` (majority vote) for the consensus verdict,
@@ -257,11 +269,13 @@ FORGE_MOCK=1 FORGE_CONFIG=wiki/forge.config.toml \
 
 It seeds two pages, covers `title_of` fallback, `get_page` (`ok` / `not_found` /
 `missing_slug`), `list_pages` ordering and `list_page_slugs`, search empty/ok,
-Q&A empty/ok plus source slugs, `finalize_answer` sure/unsure/unknown branches,
-and `verify_document` mocking the report header and PASS row. The run writes the
-seeded test pages to `.forge-data` under the current directory; use a temporary
-directory with absolute paths, or clean `.forge-data` afterward, if you do not
-want them in your local storage.
+Q&A empty/ok plus cited-source filtering, `cited_sources` (cited, uncited, and
+prefix slug cases), `finalize_answer` sure/unsure/unknown branches,
+`generation_outcome` partial/empty confidence gating, and `verify_document`
+mocking the report header and PASS row. The run writes the seeded test pages to
+`.forge-data` under the current directory; use a temporary directory with
+absolute paths, or clean `.forge-data` afterward, if you do not want them in
+your local storage.
 
 ## Project structure
 
@@ -300,5 +314,6 @@ The v0.3 development line removed `Html`, `{!expr}` raw interpolation,
   provider block and were separate from the UI; they can be restored as typed
   endpoints if needed.
 
-Generated pages (`auto-reference`, `fact-check-report`) are stored in ReDB and
-persist across restarts until overwritten by a new `/generate` call.
+Generated pages (`auto-reference`, `fact-check-report`) are stored in ReDB only
+when their confidence is `sure` or `unsure` and persist across restarts until
+overwritten by a later `/generate` call.

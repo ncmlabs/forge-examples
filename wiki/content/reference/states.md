@@ -30,6 +30,13 @@ states PageLifecycle
 Inside an agent handler, use `transition to`:
 
 ```forge
+states PageLifecycle
+  draft -> review when content_complete
+  review -> published when approved
+  review -> draft when needs_revision
+  published -> archived when archive_requested
+  archived -> draft when restore_requested
+
 agent content_manager
   lifecycle: PageLifecycle
 

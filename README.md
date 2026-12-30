@@ -94,9 +94,9 @@ diagnostic that does not match.
 
 `scripts/check_wiki_api.py` starts `forge serve` for the wiki with the mock
 provider in a temporary directory, then verifies all six JSON endpoints
-(status codes, field names/types, empty/missing inputs, confidence fields, and
-the two pages stored by `/generate`). The CI workflow runs it after the example
-validator.
+(status codes, field names/types, empty/missing inputs, source attribution,
+confidence fields, and the pages stored by `/generate`). The CI workflow runs it
+after the example validator.
 
 `scripts/validate.py`:
 

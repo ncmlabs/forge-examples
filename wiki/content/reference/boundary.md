@@ -22,8 +22,8 @@ Boundaries enforce architectural isolation at compile time. Server-only code (en
 ```forge
 #! boundary: server
 
-endpoint admin_panel() -> Html
-  give "<h1>Admin</h1>"
+endpoint admin_panel() -> Text
+  give "Admin panel"
 ```
 
 **shared.forge**
