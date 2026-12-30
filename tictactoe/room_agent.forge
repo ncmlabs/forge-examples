@@ -23,8 +23,15 @@ agent room_agent
     board: Text[9]
     current_turn: Text
     player_count: Number
+    room: Text
   timer reconnect_window: 30s
   subscribe PlayerJoined where room == memory.room
+
+  on start
+    memory.board = ["_", "_", "_", "_", "_", "_", "_", "_", "_"]
+    memory.current_turn = "X"
+    memory.player_count = 0
+    memory.room = "main"
 
   on join(player: Text)
     requires lifecycle == waiting on fail: give "game already started"

@@ -72,7 +72,7 @@ fn main
       say "Argument: {arg}"
   piped_result = argue_for(topic) >> score_argument(_pipe)
   say "Pipe test - FOR score: {piped_result}"
-  safe_result = try undefined_task("x") or "fallback: task not found"
+  safe_result = try arguments[99] or "fallback: index out of range"
   say "Try-or fallback: {safe_result}"
   verdict_text = reason "Is AI dangerous? Answer yes or no."
   has_yes = verdict_text.lower().contains("yes")
