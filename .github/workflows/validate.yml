@@ -88,3 +88,6 @@ jobs:
 
       - name: Validate examples
         run: FORGE=.cache/forge/target/debug/forge python3 scripts/validate.py
+
+      - name: Check wiki JSON API
+        run: FORGE=.cache/forge/target/debug/forge python3 scripts/check_wiki_api.py

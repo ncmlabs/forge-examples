@@ -140,6 +140,8 @@ var ForgeTimeline = (function () {
     brushGroup = mainGroup.append('g')
       .attr('class', 'brush')
       .call(brush);
+    // Keep event ticks above the brush overlay so real pointer clicks reach them.
+    mainGroup.select('.ticks').raise();
 
     // Tooltip
     tooltip = d3.select(containerEl).append('div')
@@ -362,7 +364,7 @@ var ForgeTimeline = (function () {
     var labelFn = ForgeEvents.getLabelFn(d.item.event);
     var info = labelFn ? labelFn(d.item.data) : { label: d.item.event, detail: '' };
 
-    var ts = new Date(d.item.ts_ms || d.item.ts);
+    var ts = new Date(d.item.ts || d.item.ts_ms);
     var timeStr = ts.toLocaleTimeString();
 
     // Scheduled-vs-wall-time delta (issue #336) — only present on schedule_fired.
@@ -387,13 +389,13 @@ var ForgeTimeline = (function () {
   }
 
   function showEventDetail(d) {
-    // Show full event data in the tree detail panel (if visible)
-    var detailContent = document.getElementById('detail-content');
+    // Show full event data in the timeline detail panel.
+    var detailContent = document.getElementById('timeline-detail');
     if (!detailContent) return;
 
     var labelFn = ForgeEvents.getLabelFn(d.item.event);
     var info = labelFn ? labelFn(d.item.data) : { label: d.item.event, detail: '' };
-    var ts = new Date(d.item.ts_ms || d.item.ts);
+    var ts = new Date(d.item.ts || d.item.ts_ms);
 
     var html = '<div class="detail-section">Event</div>';
     html += '<div class="detail-field"><span class="detail-key">Type</span>'

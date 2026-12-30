@@ -8,11 +8,37 @@ type Page
   content: Text
   status: Text
 
-type SearchResult
+type PageSummary
   slug: Text
   title: Text
-  excerpt: Text
-  relevance: Number
+
+type PageList
+  pages: PageSummary[]
+  count: Number
+  status: Text
+
+type SearchResponse
+  query: Text
+  results: Text
+  confidence: Text
+  status: Text
+
+type Answer
+  question: Text
+  answer: Text
+  confidence: Text
+  sources: Text[]
+  status: Text
+
+type GeneratedDocs
+  result: Text
+  pages: Text[]
+  status: Text
+
+type FactCheck
+  slug: Text
+  report: Text
+  status: Text
 
 # ── Events ───────────────────────────────────────────────────────
 

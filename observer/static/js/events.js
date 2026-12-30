@@ -30,8 +30,8 @@ var ForgeEvents = (function () {
       return { cls: 'llm', icon: '\u25CC', label: 'reason', detail: d.operation + ' (' + d.prompt_len + ' chars)' };
     },
     llm_response: function (d) {
-      var dur = (d.duration_ms / 1000).toFixed(1) + 's';
-      return { cls: 'llm', icon: '\u2713', label: 'reason', detail: d.operation + ' \u2192 ' + d.provider + '/' + d.model + ' (' + d.tokens_used + ' tok, ' + dur + ')' };
+      var tokens = (d.tokens_in || 0) + ' in / ' + (d.tokens_out || 0) + ' out';
+      return { cls: 'llm', icon: '\u2713', label: 'reason', detail: d.operation + ' \u2192 ' + d.provider + '/' + d.model + ' (' + tokens + ' tok)' };
     },
     task_call: function (d) {
       return { cls: 'exec', icon: '\u25B6', label: 'task', detail: d.task };
@@ -64,13 +64,13 @@ var ForgeEvents = (function () {
       return { cls: 'exec', icon: d.success ? '\u2713' : '\u2717', label: 'pool', detail: d.pool + ' resolved' };
     },
     event_emit: function (d) {
-      return { cls: 'event', icon: '\u2192', label: 'emit', detail: d.source_agent + ' \u2192 ' + d.event + ' (' + d.subscribers + ' subs)' };
+      return { cls: 'event', icon: '\u2192', label: 'emit', detail: d.source_agent + ' \u2192 ' + d.event_name + ' (' + d.subscribers + ' subs)' };
     },
     event_delivered: function (d) {
-      return { cls: 'event', icon: '\u2713', label: 'deliver', detail: d.event + ' \u2192 ' + d.target_agent };
+      return { cls: 'event', icon: '\u2713', label: 'deliver', detail: d.event_name + ' \u2192 ' + d.target_agent };
     },
     ward_action: function (d) {
-      return { cls: 'warden', icon: '\u26A0', label: 'warden', detail: d.warden + ': ' + d.action + ' ' + d.agent + ' (' + d.failure_type + ')' };
+      return { cls: 'warden', icon: '\u26A0', label: 'warden', detail: d.warden + ': ' + d.response + ' ' + d.agent + ' (' + d.failure_type + ')' };
     },
     say: function (d) {
       return { cls: 'exec', icon: '\u00B7', label: 'say', detail: d.text || '' };
@@ -150,7 +150,6 @@ var ForgeEvents = (function () {
 
   var eventLogEl = null;
   var eventLogEmptyEl = null;
-  var sseCleanup = null;
   var listeners = [];
   var traceBuffer = [];
   var staleTimer = null;
@@ -270,20 +269,20 @@ var ForgeEvents = (function () {
     eventLogEmptyEl = emptyEl || null;
     pageStart = Date.now();
     traceBuffer = [];
+    if (eventLogEl) {
+      var entries = eventLogEl.querySelectorAll('.log-entry');
+      for (var i = 0; i < entries.length; i++) entries[i].remove();
+    }
+    if (eventLogEmptyEl) eventLogEmptyEl.style.display = '';
   }
 
   /**
    * Connect to the SSE event stream.
    */
   function start() {
-    if (sseCleanup) {
-      sseCleanup();
-      sseCleanup = null;
-    }
-
+    ForgeAPI.disconnectSSE();
     resetStaleTimer();
-
-    sseCleanup = ForgeAPI.connectSSE('/__forge/events', function (evt) {
+    ForgeAPI.connectSSE('/__forge/events', function (evt) {
       handleEvent(evt);
     });
   }
@@ -292,10 +291,7 @@ var ForgeEvents = (function () {
    * Disconnect from the SSE event stream.
    */
   function stop() {
-    if (sseCleanup) {
-      sseCleanup();
-      sseCleanup = null;
-    }
+    ForgeAPI.disconnectSSE();
     if (staleTimer) {
       clearTimeout(staleTimer);
       staleTimer = null;
