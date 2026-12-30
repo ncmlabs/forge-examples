@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # install-sensei.sh — Install forge-sensei CLI + server to ~/.forge/sensei/
 #
-# Usage: bash scripts/install-sensei.sh [--skip-pretrain] [--force-config] [--uninstall]
+# Usage: FORGE=/path/to/forge bash scripts/install-sensei.sh [--skip-pretrain] [--force-config] [--uninstall]
 set -euo pipefail
 
-FORGE_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+SENSEI_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+FORGE="${FORGE:-forge}"
 INSTALL_DIR="$HOME/.forge/sensei"
 BIN_DIR="$HOME/.forge/bin"
 SKIP_PRETRAIN=false
@@ -24,9 +25,8 @@ done
 
 if [ "$UNINSTALL" = true ]; then
   echo "=== Uninstalling forge-sensei service ==="
-  SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
   if [ -x "$HOME/.forge/bin/forge-sensei-server" ]; then
-    bash "$SCRIPT_DIR/install-sensei-server.sh" uninstall && \
+    bash "$SENSEI_ROOT/scripts/install-sensei-server.sh" uninstall && \
       echo "Service removed." || \
       echo "Warning: service removal failed (may not have been installed)."
   else
@@ -38,6 +38,12 @@ if [ "$UNINSTALL" = true ]; then
   exit 0
 fi
 
+if ! command -v "$FORGE" &>/dev/null; then
+  echo "Error: forge binary not found: $FORGE"
+  echo "Set FORGE to the forge executable or add forge to PATH."
+  exit 1
+fi
+
 echo "=== Installing forge-sensei ==="
 echo "  CLI:      $BIN_DIR/forge-sensei"
 echo "  Server:   $BIN_DIR/forge-sensei-server"
@@ -47,41 +53,15 @@ echo ""
 mkdir -p "$INSTALL_DIR" "$BIN_DIR"
 
 echo "Building forge-sensei CLI..."
-cargo run --manifest-path "$FORGE_ROOT/Cargo.toml" -- build \
-  "$FORGE_ROOT/workflows/forge-sensei/client" \
-  -o "$INSTALL_DIR/forge-sensei-bin"
+"$FORGE" build "$SENSEI_ROOT/client" -o "$INSTALL_DIR/forge-sensei-bin"
 
 echo "Building forge-sensei server..."
-cargo run --manifest-path "$FORGE_ROOT/Cargo.toml" -- build \
-  "$FORGE_ROOT/workflows/forge-sensei/server" \
-  -o "$INSTALL_DIR/forge-sensei-server-bin"
-
-echo "  CLI binary:    $INSTALL_DIR/forge-sensei-bin"
-echo "  Server binary: $INSTALL_DIR/forge-sensei-server-bin"
+"$FORGE" build "$SENSEI_ROOT/server" -o "$INSTALL_DIR/forge-sensei-server-bin"
 
 cat > "$BIN_DIR/forge-sensei" <<'WRAPPER'
 #!/bin/sh
-# forge-sensei wrapper — sets config path and supports server-backed CLI mode.
+# forge-sensei wrapper — routes CLI requests to the running server.
 SENSEI_DIR="$HOME/.forge/sensei"
-STATE_FILE="$SENSEI_DIR/state.json"
-STALE_HOURS=24
-
-if [ "$1" = "status" ] && [ -f "$SENSEI_DIR/knowledge.json" ]; then
-  if [ -f "$STATE_FILE" ]; then
-    last_ts=$(grep -o '"last_eval":"[^"]*"' "$STATE_FILE" 2>/dev/null | cut -d'"' -f4)
-    if [ -n "$last_ts" ]; then
-      last_epoch=$(python3 -c "from datetime import datetime; print(int(datetime.fromisoformat('$last_ts').timestamp()))" 2>/dev/null || echo 0)
-      now_epoch=$(date +%s)
-      hours_since=$(( (now_epoch - last_epoch) / 3600 ))
-      if [ "$hours_since" -gt "$STALE_HOURS" ]; then
-        echo "Note: last evaluation was ${hours_since}h ago. Consider running: bash scripts/pretrain-toolkit.sh --verify-only"
-      fi
-    fi
-  else
-    echo "Note: no evaluation recorded yet. Run: bash scripts/pretrain-toolkit.sh --verify-only"
-  fi
-fi
-
 FORGE_SENSEI_SERVER="${FORGE_SENSEI_SERVER:-http://127.0.0.1:3000}" \
   FORGE_CONFIG="${FORGE_CONFIG:-$SENSEI_DIR/config.toml}" \
   exec "$SENSEI_DIR/forge-sensei-bin" "$@"
@@ -90,7 +70,7 @@ chmod +x "$BIN_DIR/forge-sensei"
 
 cat > "$BIN_DIR/forge-sensei-server" <<'WRAPPER'
 #!/bin/sh
-# forge-sensei-server wrapper — runs the long-lived HTTP daemon.
+# forge-sensei-server wrapper — runs the long-lived HTTP daemon from its data dir.
 SENSEI_DIR="$HOME/.forge/sensei"
 cd "$SENSEI_DIR"
 FORGE_CONFIG="${FORGE_CONFIG:-$SENSEI_DIR/config.toml}" \
@@ -99,78 +79,38 @@ WRAPPER
 chmod +x "$BIN_DIR/forge-sensei-server"
 
 if [ ! -f "$INSTALL_DIR/config.toml" ] || [ "$FORCE_CONFIG" = true ]; then
-  cat > "$INSTALL_DIR/config.toml" <<'TOML'
-# forge-sensei LLM configuration
-# This config is independent of the forge compiler config.
-# Edit to point to your preferred LLM provider.
-
-[llm]
-default = "vllm"
-
-[llm.routing]
-fast     = "vllm"
-balanced = "vllm"
-
-[llm.budget]
-max_cost_usd     = 0.00
-max_total_tokens = 100000
-
-[providers.vllm]
-type         = "openai-compat"
-model        = "google/gemma-4-E4B-it"
-base_url     = "http://localhost:8000/v1"
-api_key      = "not-required"
-timeout_secs = 120
-
-[providers.vllm.capabilities]
-quality_tier = "balanced"
-TOML
-  echo "  Config: $INSTALL_DIR/config.toml"
+  cp "$SENSEI_ROOT/server/forge.config.toml" "$INSTALL_DIR/config.toml"
+  echo "  Config: $INSTALL_DIR/config.toml (mock default; real provider block commented)"
 else
   echo "  Config: $INSTALL_DIR/config.toml (kept existing)"
 fi
 
 if [ "$SKIP_PRETRAIN" = false ]; then
   echo ""
-  echo "Pre-training curriculum..."
-  SENSEI_BIN="$BIN_DIR/forge-sensei" bash "$FORGE_ROOT/scripts/pretrain-toolkit.sh" --force
+  if "$BIN_DIR/forge-sensei" check >/dev/null 2>&1; then
+    SENSEI_BIN="$BIN_DIR/forge-sensei" bash "$SENSEI_ROOT/scripts/pretrain-sensei.sh" --force || \
+      echo "Warning: pre-training reported failures; see output above."
+  else
+    echo "Skipping pre-training: server not reachable at ${FORGE_SENSEI_SERVER:-http://127.0.0.1:3000}."
+    echo "Start forge-sensei-server, then run: bash \"$SENSEI_ROOT/scripts/pretrain-sensei.sh\" --force"
+  fi
 else
   echo ""
   echo "Skipping pre-training"
 fi
 
 SHELL_RC=""
-if [ -f "$HOME/.zshrc" ]; then
-  SHELL_RC="$HOME/.zshrc"
-elif [ -f "$HOME/.bashrc" ]; then
-  SHELL_RC="$HOME/.bashrc"
-elif [ -f "$HOME/.profile" ]; then
-  SHELL_RC="$HOME/.profile"
-fi
-
+for rc in "$HOME/.zshrc" "$HOME/.bashrc" "$HOME/.profile"; do
+  if [ -f "$rc" ]; then SHELL_RC="$rc"; break; fi
+done
 if [ -n "$SHELL_RC" ] && ! grep -q '\.forge/bin' "$SHELL_RC" 2>/dev/null; then
-  echo '' >> "$SHELL_RC"
-  echo '# FORGE tools' >> "$SHELL_RC"
-  echo 'export PATH="$HOME/.forge/bin:$PATH"' >> "$SHELL_RC"
-  echo ""
+  printf '\n# FORGE tools\nexport PATH="$HOME/.forge/bin:$PATH"\n' >> "$SHELL_RC"
   echo "Added ~/.forge/bin to PATH in $SHELL_RC"
 fi
 
-OS=$(uname -s)
-case "$OS" in
-  Linux)
-    if grep -qi microsoft /proc/version 2>/dev/null; then
-      echo ""
-      echo "Detected WSL environment (using Linux service path)."
-    fi
-    if ! systemctl --user status >/dev/null 2>&1; then
-      echo ""
-      echo "Warning: systemd user session unavailable."
-      echo "  Service auto-start (install-sensei-server.sh install) requires systemd."
-      echo "  You can still run the server manually: forge-sensei-server --host 127.0.0.1 --port 3000"
-    fi
-    ;;
-esac
+if [ "$(uname -s)" = "Linux" ] && [ -r /proc/version ] && grep -qi microsoft /proc/version 2>/dev/null; then
+  echo "Detected WSL environment (using Linux service path)."
+fi
 
 echo ""
 echo "=== Installation complete ==="

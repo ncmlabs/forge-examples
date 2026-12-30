@@ -1,0 +1,28 @@
+# FORGE Sensei — configuration
+# Start (from the repository root):
+#   forge serve forge-sensei/server/web.forge \
+#     -s forge-sensei/shared/types.forge -s forge-sensei/shared/events.forge \
+#     -s forge-sensei/shared/states.forge -s forge-sensei/server/tasks.forge \
+#     -s forge-sensei/server/flows.forge -s forge-sensei/server/agent.forge
+# The mock provider works without credentials. For real answers, set the
+# default to a real provider, uncomment its block, and export its API key.
+
+[llm]
+default = "mock"
+
+[providers.mock]
+type = "mock"
+model = "mock-model"
+
+# [providers.sensei-provider]
+# type = "anthropic"
+# model = "claude-sonnet-5-6"
+# api_key = "${ANTHROPIC_API_KEY}"
+# timeout_secs = 60
+
+[storage]
+root = ".forge-data"
+
+[server]
+host = "127.0.0.1"
+port = 3000

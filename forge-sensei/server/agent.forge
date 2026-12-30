@@ -48,8 +48,10 @@ exportable agent forge_sensei
   on query(question: Text)
     memory.interaction_count = memory.interaction_count + 1
     result = answer_query(question)
-    learn from interaction(question, result.answer, 0.7)
-    emit LearnedInsight(category: "interactions", content: result.answer, source: "query", confidence: 0.7)
+    if result.confidence_tier != "unknown"
+      confidence = tier_confidence(result.confidence_tier)
+      learn from interaction(question, result.answer, confidence)
+      emit LearnedInsight(category: "interactions", content: result.answer, source: "query", confidence: confidence)
     give result
 
   # ── Review: check FORGE code via flow ───────────────────────
@@ -62,10 +64,19 @@ exportable agent forge_sensei
   # ── Learn: ingest insight from Claude Code interaction ──────
 
   on learn_from_session(question: Text, resolution: Text)
+    if question.trim() == "" or resolution.trim() == ""
+      say "Ignoring session lesson: question and resolution are required."
+      give "rejected"
     lesson = extract_lesson(question, resolution)
+    tier = confidence_tier(lesson)
+    if tier == "unknown"
+      say "Could not extract a usable lesson; nothing was learned."
+      give "rejected"
+    confidence = tier_confidence(tier)
     learn "{lesson}"
-    emit LearnedInsight(category: "interactions", content: lesson, source: "session", confidence: 0.8)
-    say "Learned from session."
+    emit LearnedInsight(category: "interactions", content: lesson, source: "session", confidence: confidence)
+    say "Learned from session (confidence: {tier})."
+    give "accepted"
 
   # ── Absorb: incorporate toolkit agent insights ─────────────
 
@@ -88,7 +99,7 @@ exportable agent forge_sensei
   on deep_dive(topic: Text)
     requires lifecycle == journeyman or lifecycle == expert on fail: give "Deep dive requires journeyman level. Run assessment to advance."
     memory.interaction_count = memory.interaction_count + 1
-    existing = find "specialist_{topic}"
+    existing = try find "specialist_{topic}" or ""
     if existing
       say "Specialist for [{topic}] already active."
       give existing
@@ -109,43 +120,46 @@ exportable agent forge_sensei
 
   on batch_assess(tests: Text[], expectations: Text[])
     requires lifecycle == novice or lifecycle == apprentice or lifecycle == journeyman on fail: silent
-    passed = 0
-    total = 0
-    gaps = ""
+    if tests.len() == 0 or tests.len() != expectations.len() or tests.len() > 50
+      say "Ignoring invalid batch assessment: tests and expectations must match and be non-empty."
+      give "invalid"
+    results = []
+    index = 0
     for test in tests
-      total = total + 1
-      result = run_assessment(test, expectations[total - 1])
-      if result.passed
-        passed = passed + 1
-      match result
-        AssessmentResult -> say "Assessment complete"
-        _ -> emit KnowledgeGapFound(category: "GENERAL", question: test)
-    score = compute_mastery_score(passed, total)
-    memory.last_assessment_score = score
-    level = determine_level(score)
-    if score >= 40 and lifecycle == novice
-      transition to apprentice
-    if score >= 70 and lifecycle == apprentice
-      transition to journeyman
-    if score >= 90 and lifecycle == journeyman
-      transition to expert
-    emit AssessmentCompleted(level: level, score: score, passed: passed, total: total, failures: gaps)
-    give AssessmentResult(passed: score >= 40, prediction: "{passed}/{total}", expected: ">=40%", gap_topic: gaps)
+      assessment = run_assessment(test, expectations[index])
+      results = results + [assessment]
+      index = index + 1
+    summary = summarize_assessments(results, tests)
+    if summary.assessed > 0
+      memory.last_assessment_score = summary.score
+      level = record_mastery(summary.score)
+      memory.current_level = level
+      if summary.score >= 40 and lifecycle == novice
+        transition to apprentice
+      if summary.score >= 70 and lifecycle == apprentice
+        transition to journeyman
+      if summary.score >= 90 and lifecycle == journeyman
+        transition to expert
+      emit AssessmentCompleted(level: level, score: summary.score, passed: summary.passed, total: summary.assessed, failures: summary.result.gap_topic)
+    give summary.result
 
   # ── Update Mastery: externalized assessment trigger ──────────
 
   on update_mastery(score: Number)
     requires lifecycle == novice or lifecycle == apprentice or lifecycle == journeyman or lifecycle == expert on fail: silent
-    memory.last_assessment_score = score
-    level = determine_level(score)
-    memory.current_level = level
-    if score >= 90 and lifecycle == journeyman
-      transition to expert
-    if score >= 70 and lifecycle == apprentice
-      transition to journeyman
-    if score >= 40 and lifecycle == novice
-      transition to apprentice
-    say "Mastery updated: {level} ({score}%)"
+    if score < 0 or score > 100
+      say "Ignoring out-of-range mastery score: {score}"
+    else
+      memory.last_assessment_score = score
+      level = record_mastery(score)
+      memory.current_level = level
+      if score >= 90 and lifecycle == journeyman
+        transition to expert
+      if score >= 70 and lifecycle == apprentice
+        transition to journeyman
+      if score >= 40 and lifecycle == novice
+        transition to apprentice
+      say "Mastery updated: {level} ({score}%)"
 
   # ── Status: report current mastery ──────────────────────────
 
@@ -157,7 +171,23 @@ exportable agent forge_sensei
   # ── Timer: periodic self-assessment ─────────────────────────
 
   on self_assess.expired
-    say "Self-assess timer fired. Run 'assess.sh' for full mastery evaluation."
+    tests = self_assess_tests()
+    expectations = self_assess_expectations()
+    results = []
+    index = 0
+    for test in tests
+      assessment = run_assessment(test, expectations[index])
+      results = results + [assessment]
+      index = index + 1
+    summary = summarize_assessments(results, tests)
+    if summary.assessed > 0
+      memory.last_assessment_score = summary.score
+      level = record_mastery(summary.score)
+      memory.current_level = level
+      emit AssessmentCompleted(level: level, score: summary.score, passed: summary.passed, total: summary.assessed, failures: summary.result.gap_topic)
+      say "Self-assessment complete: {summary.result.prediction}"
+    else
+      say "Self-assessment could not be made: {summary.result.prediction}"
     reset self_assess
 
   # ── Schedule fire: daily mastery review (#332) ──────────────
@@ -174,7 +204,7 @@ exportable agent forge_sensei
     memory.interaction_count = memory.interaction_count + 1
     recent = recall "interactions"
     score = reason "{prompt}\n\nRecent interactions: {recent}\n\nReturn ONLY a number in [0,100]."
-    when score.sure -> say "Mastery review score: {score}"
+    when score.sure -> say "Mastery review proposed score (not applied): {score}"
     when score.unsure -> say "Mastery review inconclusive; mastery unchanged."
     else -> say "Mastery review could not run."
 
@@ -193,7 +223,7 @@ agent specialist
   knowledge store: "~/.forge/sensei/specialist"
     max_entries: 10000
     retention: 180d
-  subscribe LearnedInsight where category == memory.topic
+  subscribe LearnedInsight where category == memory.topic and source != "specialist"
 
   on start
     say "Specialist initialized for topic: {memory.topic}"
@@ -205,12 +235,12 @@ agent specialist
     say "Specialist [{memory.topic}] absorbed insight from {source}"
 
   on query(question: Text)
-    requires lifecycle == ready on fail: give "Specialist still learning. Queries available after absorbing 5 insights."
+    requires lifecycle == ready on fail: give QueryResult(answer: "Specialist still learning. Queries available after absorbing 5 insights.", confidence_tier: "unknown", sources_used: 0)
     memory.query_count = memory.query_count + 1
     prior = recall "{memory.topic} {question}"
     when prior.sure -> give answer_forge_question(question, prior)
     when prior.unsure -> give answer_forge_question(question, prior)
-    else -> give "Specialist [{memory.topic}] has no knowledge on this. Escalating."
+    else -> give QueryResult(answer: "Specialist [{memory.topic}] has no knowledge on this.", confidence_tier: "unknown", sources_used: 0)
 
   if stuck for 3 turns
     say "Specialist stuck. Escalating."
@@ -232,5 +262,5 @@ warden sensei_warden
   max_retries 3 per 1h then escalate
 
 # ── Usage ─────────────────────────────────────────────────────
-# Build:  forge build workflows/forge-sensei/server -o bin/forge-sensei-server
-# Run:    bin/forge-sensei-server --port 3000
+# Build:  forge build forge-sensei/server -o forge-sensei/bin/forge-sensei-server
+# Run:    forge-sensei/bin/forge-sensei-server --port 3000

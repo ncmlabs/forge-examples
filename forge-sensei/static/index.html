@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="FORGE Sensei — ask FORGE questions and review FORGE code through a typed JSON API.">
+  <title>FORGE Sensei</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="brand">
+      <h1>FORGE Sensei</h1>
+      <p>FORGE tutor served by a typed JSON API</p>
+    </div>
+    <button id="refresh-button" type="button">Refresh status</button>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <p id="connection" class="status" role="status" aria-live="polite">Connecting…</p>
+
+    <section aria-labelledby="status-heading">
+      <h2 id="status-heading">Status</h2>
+      <article class="panel">
+        <p id="status-text" class="body-text">…</p>
+        <p class="hint">Mastery is set externally through <code>POST /api/update-mastery</code>; this page only displays it.</p>
+      </article>
+    </section>
+
+    <section aria-labelledby="ask-heading">
+      <h2 id="ask-heading">Ask</h2>
+      <form id="ask-form" novalidate>
+        <label for="ask-input">Question about FORGE</label>
+        <textarea id="ask-input" name="question" rows="3" placeholder="e.g. What is a task?"></textarea>
+        <button type="submit">Ask</button>
+      </form>
+      <div id="ask-result" aria-live="polite">
+        <p class="muted">Ask a question to see the answer and its confidence tier.</p>
+      </div>
+    </section>
+
+    <section aria-labelledby="review-heading">
+      <h2 id="review-heading">Review</h2>
+      <form id="review-form" novalidate>
+        <label for="review-input">FORGE code to review</label>
+        <textarea id="review-input" name="code" rows="8" placeholder="paste FORGE code here"></textarea>
+        <button type="submit">Review code</button>
+      </form>
+      <div id="review-result" aria-live="polite">
+        <p class="muted">Paste FORGE code to receive review notes.</p>
+      </div>
+    </section>
+
+    <p class="hint">JSON endpoints also include <code>/api/ingest</code>, <code>/api/ingest-fact</code>,
+      <code>/api/learn-from-session</code>, <code>/api/assess-detailed</code>, <code>/api/batch-assess</code>,
+      <code>/api/self-assess</code>, and <code>/api/deep-dive</code>. See the README for details.</p>
+  </main>
+
+  <script src="../../shared/markdown.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

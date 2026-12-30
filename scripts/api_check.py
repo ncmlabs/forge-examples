@@ -82,7 +82,12 @@ def expect_list_str(label: str, value: object) -> list[str]:
 
 
 def wait_ready(
-    base: str, proc: subprocess.Popen, log_path: Path, probe: str = "/pages", timeout: float = 45.0
+    base: str,
+    proc: subprocess.Popen,
+    log_path: Path,
+    probe: str = "/pages",
+    timeout: float = 45.0,
+    ready=None,
 ) -> None:
     deadline = time.monotonic() + timeout
     last_error = "no response"
@@ -92,7 +97,7 @@ def wait_ready(
             raise AssertionError(f"forge serve exited early (code {proc.returncode}):\n{log}")
         try:
             status, data = get_json(base + probe, timeout=2.0)
-            if status == 200 and isinstance(data, dict) and data.get("status") == "ok":
+            if status == 200 and isinstance(data, dict) and (ready(data) if ready else data.get("status") == "ok"):
                 return
             last_error = f"HTTP {status}: {data!r}"
         except AssertionError as exc:
@@ -104,7 +109,13 @@ def wait_ready(
 
 @contextlib.contextmanager
 def serve(
-    forge: str, server: Path, shared: Path, config: Path, work: Path, probe: str = "/pages"
+    forge: str,
+    server: Path,
+    shared: Path | list[Path] | tuple[Path, ...],
+    config: Path,
+    work: Path,
+    probe: str = "/pages",
+    ready=None,
 ):
     """Start `forge serve` with the mock provider in `work`; stop it on exit."""
     work.mkdir(parents=True, exist_ok=True)
@@ -120,14 +131,18 @@ def serve(
         "FORGE_MOCK": "1",
         "FORGE_CONFIG": str(config),
     }
+    shared_paths = [shared] if isinstance(shared, Path) else list(shared)
+    source_args: list[str] = []
+    for source in shared_paths:
+        source_args.extend(["-s", str(source)])
     with log_path.open("wb") as log:
         proc = subprocess.Popen(
             [forge, "serve", "--port", str(port), "--host", "127.0.0.1",
-             str(server), "-s", str(shared)],
+             str(server), *source_args],
             cwd=work, env=env, stdout=log, stderr=subprocess.STDOUT,
         )
         try:
-            wait_ready(base, proc, log_path, probe)
+            wait_ready(base, proc, log_path, probe, ready=ready)
             yield base
         finally:
             if proc.poll() is None:

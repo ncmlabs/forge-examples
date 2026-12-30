@@ -4,5 +4,8 @@
 # FORGE runtime state written by examples.
 .forge-data/
 
+# Built forge-sensei binaries (create with forge-sensei/scripts/build-sensei.sh).
+forge-sensei/bin/
+
 # Python bytecode from validator scripts.
 __pycache__/

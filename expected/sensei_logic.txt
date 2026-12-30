@@ -1,0 +1,16 @@
+score 1/2: 50 score 0/0: 0
+levels: novice/novice/apprentice/journeyman/expert
+mixed: status=ok passed=1 assessed=2 score=50 tier=sure gaps=[t2] text=1/2 assessments passed (50%); 1 not assessed
+unsure: status=ok passed=2 assessed=2 score=100 ok=true tier=unsure
+none: status=unavailable passed=0 assessed=0 score=0 tier=unknown text=0/2 assessments could be made (2 not assessed)
+invalid: status=invalid assessed=0
+sure: tier=sure status=ok passed=true result_tier=sure pred=mock response
+unsure: tier=unsure status=ok passed=true result_tier=unsure pred=Uncertain prediction: mock response
+unknown: tier=unknown status=unavailable passed=false result_tier=unknown
+empty expected: status=invalid tier=unknown
+assessment no context: status=unavailable tier=unknown passed=false
+assessment empty input: status=invalid tier=unknown
+answer empty: tier=unknown sources=0 text=No question was provided.
+answer context: tier=sure sources=1 text=mock response
+answer no context: tier=sure sources=0
+sensei logic ok

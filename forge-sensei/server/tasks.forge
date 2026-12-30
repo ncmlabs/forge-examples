@@ -47,19 +47,54 @@ pure check_prediction
       give true
     give false
 
-task answer_forge_question
-  needs question: Text, context: Text
+pure tier_confidence
+  needs tier: Text
+  gives Number
+  do
+    if tier == "sure"
+      give 0.9
+    if tier == "unsure"
+      give 0.6
+    give 0.3
+
+pure self_assess_tests
+  gives Text[]
+  do
+    give ["task greet with needs and gives clause", "flow pipeline with stages", "agent bot with start handler", "pure add function signature", "warden guard with manages list"]
+
+pure self_assess_expectations
+  gives Text[]
+  do
+    give ["parse_ok", "parse_ok", "parse_ok", "parse_ok", "parse_ok"]
+
+task confidence_tier
+  needs value: Text
   gives Text
   do
+    when value.sure -> give "sure"
+    when value.unsure -> give "unsure"
+    else -> give "unknown"
+
+task answer_forge_question
+  needs question: Text, context: Text
+  gives QueryResult
+  do
+    if question.trim() == ""
+      give QueryResult(answer: "No question was provided.", confidence_tier: "unknown", sources_used: 0)
+    sources = 0
+    if context != ""
+      sources = 1
     result = reason "You are forge-sensei, an expert on the FORGE programming language for oracle-augmented computation. Using this prior knowledge:\n{context}\n\nAnswer this FORGE question accurately and concisely: {question}\n\nIf the prior knowledge does not cover this topic, say so honestly."
-    when result.sure -> give result
-    when result.unsure -> give "Uncertain: {result}"
-    else -> give "I could not answer this question confidently. Consider checking the forge-reference."
+    when result.sure -> give QueryResult(answer: result, confidence_tier: "sure", sources_used: sources)
+    when result.unsure -> give QueryResult(answer: "Uncertain answer: {result}", confidence_tier: "unsure", sources_used: sources)
+    else -> give QueryResult(answer: "The model could not answer this question confidently. Consider checking the forge-reference.", confidence_tier: "unknown", sources_used: 0)
 
 task review_forge_code
   needs code: Text, context: Text
   gives Text
   do
+    if code.trim() == ""
+      give "No code was provided to review."
     result = reason "You are forge-sensei, reviewing FORGE code for correctness. Using this knowledge of FORGE:\n{context}\n\nReview this FORGE code for errors, style issues, and principle violations:\n{code}\n\nList each issue with: line reference, issue description, fix suggestion."
     when result.sure -> give result
     when result.unsure -> give "Uncertain review: {result}"
@@ -72,7 +107,7 @@ task extract_lesson
     result = reason "A FORGE developer asked: {question}\nThe resolution was: {resolution}\n\nExtract a concise, reusable lesson about FORGE from this interaction. Format: [CATEGORY] lesson text. Categories: SYNTAX, TASKS, FLOWS, CONTROL, AGENTS, KNOWLEDGE, SUPERVISION, PRINCIPLES, PATTERNS, ERRORS."
     when result.sure -> give result
     when result.unsure -> give "Tentative lesson: {result}"
-    else -> give "Could not extract lesson."
+    else -> give "Could not extract a usable lesson: {result}"
 
 task predict_outcome
   needs test_input: Text, knowledge_context: Text
@@ -80,8 +115,8 @@ task predict_outcome
   do
     result = reason "Given this FORGE program:\n{test_input}\n\nUsing your knowledge:\n{knowledge_context}\n\nPredict the EXACT compiler outcome: parse_ok, parse_error, compile_ok, compile_error, run_ok, or run_error. State your prediction and explain briefly."
     when result.sure -> give result
-    when result.unsure -> give "UNCERTAIN: {result}"
-    else -> give "CANNOT_PREDICT"
+    when result.unsure -> give result
+    else -> give result
 
 task categorize_for_recall
   needs context: Text
@@ -92,18 +127,77 @@ task categorize_for_recall
     when result.unsure -> give result
     else -> give "GENERAL"
 
+task judge_prediction
+  needs prediction: Text, expected: Text, gap_topic: Text
+  gives AssessmentResult
+  do
+    if expected.trim() == ""
+      give AssessmentResult(passed: false, prediction: "", expected: expected, gap_topic: gap_topic, status: "invalid", confidence_tier: "unknown")
+    passed = check_prediction(prediction, expected)
+    when prediction.sure -> give AssessmentResult(passed: passed, prediction: prediction, expected: expected, gap_topic: gap_topic, status: "ok", confidence_tier: "sure")
+    when prediction.unsure -> give AssessmentResult(passed: passed, prediction: "Uncertain prediction: {prediction}", expected: expected, gap_topic: gap_topic, status: "ok", confidence_tier: "unsure")
+    else -> give AssessmentResult(passed: false, prediction: "", expected: expected, gap_topic: gap_topic, status: "unavailable", confidence_tier: "unknown")
+
 # #496: `batch_assess` called `assess_detailed`, which is an event handler and
 # therefore not callable. The assessment body lives here so the handler and the
 # batch loop share one implementation.
 task run_assessment
   needs test_input: Text, expected: Text
-  gives AssessmentResult or Text
+  gives AssessmentResult
   do
+    if test_input.trim() == "" or expected.trim() == ""
+      give AssessmentResult(passed: false, prediction: "", expected: expected, gap_topic: "", status: "invalid", confidence_tier: "unknown")
     categories = categorize_for_recall("{test_input} expects {expected}")
     prior = recall "{categories} {test_input}"
-    when prior.sure -> give predict_outcome(test_input, prior)
-    when prior.unsure -> give predict_outcome(test_input, prior)
-    else -> give AssessmentResult(passed: false, prediction: "NO_KNOWLEDGE", expected: expected, gap_topic: categories)
+    when prior.sure -> give judge_prediction(predict_outcome(test_input, prior), expected, categories)
+    when prior.unsure -> give judge_prediction(predict_outcome(test_input, prior), expected, categories)
+    else -> give AssessmentResult(passed: false, prediction: "No reliable knowledge was recalled; the assessment could not be made.", expected: expected, gap_topic: categories, status: "unavailable", confidence_tier: "unknown")
+
+pure summarize_assessments
+  needs results: AssessmentResult[], tests: Text[]
+  gives AssessmentSummary
+  do
+    if tests.len() == 0 or tests.len() != results.len() or tests.len() > 50
+      invalid = AssessmentResult(passed: false, prediction: "", expected: "", gap_topic: "", status: "invalid", confidence_tier: "unknown")
+      give AssessmentSummary(result: invalid, passed: 0, assessed: 0, score: 0)
+    assessed = 0
+    passed = 0
+    unsure = 0
+    for result in results
+      if result.status == "ok"
+        assessed = assessed + 1
+    for result in results
+      if result.status == "ok" and result.passed
+        passed = passed + 1
+    for result in results
+      if result.status == "ok" and result.confidence_tier == "unsure"
+        unsure = unsure + 1
+    topics = []
+    index = 0
+    for result in results
+      if result.status == "ok" and not result.passed
+        topics = topics + [tests[index]]
+      index = index + 1
+    failures = topics.join(", ")
+    skipped = tests.len() - assessed
+    if assessed == 0
+      unavailable = AssessmentResult(passed: false, prediction: "0/{tests.len()} assessments could be made ({skipped} not assessed)", expected: "expected outcomes", gap_topic: failures, status: "unavailable", confidence_tier: "unknown")
+      give AssessmentSummary(result: unavailable, passed: 0, assessed: 0, score: 0)
+    score = compute_mastery_score(passed, assessed)
+    tier = "sure"
+    if unsure > 0
+      tier = "unsure"
+    outcome = AssessmentResult(passed: passed == assessed, prediction: "{passed}/{assessed} assessments passed ({score}%); {skipped} not assessed", expected: "expected outcomes", gap_topic: failures, status: "ok", confidence_tier: tier)
+    give AssessmentSummary(result: outcome, passed: passed, assessed: assessed, score: score)
+
+task record_mastery
+  needs score: Number
+  gives Text
+  do
+    level = determine_level(score)
+    data.store("sensei:score", number_to_text(score))
+    data.store("sensei:level", level)
+    give level
 
 task get_mastery_score
   gives Text

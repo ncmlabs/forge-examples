@@ -14,9 +14,6 @@
 # run is skipped.
 # `build = true` runs `forge build --dry-run`; the generated Rust project is
 # checked for kind and validity, not compiled (see README).
-# `broken = "<reason>"` marks a known-broken showcase. It is still checked and
-# shown as BROKEN, but a broken case that passes fails the validator so the
-# marker cannot go stale.
 # `reason = "<text>"` documents why a checked-only example has no mock run.
 
 # ── Agents ─────────────────────────────────────────────────────
@@ -400,15 +397,7 @@ paths = ["wiki/client.forge"]
 check = "ok"
 reason = "client-side placeholder with no fn main entry point"
 
-# ── forge-sensei (imported from ncmlabs/forge workflows/ at c8c3b1e, forge#485) ──
-# Imported verbatim; scripts still reference the old `workflows/forge-sensei` paths
-# and get refactored with the other examples after the v0.3 roadmap.
-
-[[cases]]
-name = "forge-sensei single-file workflow"
-paths = ["forge-sensei/single-file.forge"]
-check = "ok"
-reason = "agent workflow library with no fn main entry point"
+# ── forge-sensei (ported to the typed JSON API and static front end) ──
 
 [[cases]]
 name = "forge-sensei multi-file workflow"
@@ -424,7 +413,6 @@ paths = [
 check = "ok"
 manifest = "forge-sensei/forge.project.toml"
 merge = true
-broken = "uses the removed `Html` type and markdown helpers (#485); port pending"
 
 [[cases]]
 name = "forge-sensei client workflow"
@@ -432,3 +420,16 @@ paths = ["forge-sensei/client/client.forge"]
 check = "ok"
 manifest = "forge-sensei/client/forge.project.toml"
 reason = "agent CLI library with no fn main entry point"
+
+[[cases]]
+name = "sensei_logic"
+paths = [
+  "forge-sensei/test/logic_test.forge",
+  "forge-sensei/shared/types.forge",
+  "forge-sensei/server/tasks.forge",
+]
+check = "ok"
+merge = true
+manifest = "forge-sensei/test/forge.project.toml"
+config = "forge-sensei/server/forge.config.toml"
+run = "mock"

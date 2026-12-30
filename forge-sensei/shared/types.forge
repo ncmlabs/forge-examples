@@ -5,11 +5,22 @@ type QueryResult
   confidence_tier: Text
   sources_used: Number
 
+# `status` is "ok" (assessment made), "unavailable" (could not be made), or
+# "invalid"; `confidence_tier` is the language confidence of the prediction
+# ("sure", "unsure", or "unknown"). `passed` is meaningful only when status is "ok".
 type AssessmentResult
   passed: Bool
   prediction: Text
   expected: Text
   gap_topic: Text
+  status: Text
+  confidence_tier: Text
+
+type AssessmentSummary
+  result: AssessmentResult
+  passed: Number
+  assessed: Number
+  score: Number
 
 type ApiStatus
   status: Text

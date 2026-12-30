@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# sensei-smoke-test.sh — Quick end-to-end integration test for forge-sensei
+# sensei-smoke-test.sh — Quick client smoke test against a running server
+# Usage: FORGE=/path/to/forge FORGE_SENSEI_SERVER=http://127.0.0.1:3000 \
+#          bash forge-sensei/scripts/sensei-smoke-test.sh
 set -euo pipefail
 
-FORGE_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-SENSEI_BIN="$FORGE_ROOT/bin/forge-sensei"
-
-# Auto-detect mock mode
-if [ "${FORGE_MOCK:-}" = "1" ] && [ -z "${FORGE_CONFIG:-}" ]; then
-  export FORGE_CONFIG="$FORGE_ROOT/config/mock.config.toml"
-fi
+SENSEI_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+FORGE="${FORGE:-forge}"
+SENSEI_BIN="${SENSEI_BIN:-$SENSEI_ROOT/bin/forge-sensei}"
+SERVER="${FORGE_SENSEI_SERVER:-http://127.0.0.1:3000}"
+export FORGE_SENSEI_SERVER="$SERVER"
 PASSED=0
 TOTAL=0
 
@@ -25,20 +25,25 @@ check() {
   fi
 }
 
-echo "=== forge-sensei Smoke Test ==="
+echo "=== forge-sensei Smoke Test (server: $SERVER) ==="
 echo ""
 
-# Build if needed
 if [ ! -x "$SENSEI_BIN" ]; then
-  echo "Building forge-sensei..."
-  bash "$FORGE_ROOT/scripts/build-sensei.sh"
+  if ! command -v "$FORGE" &>/dev/null; then
+    echo "Error: forge binary not found: $FORGE"
+    exit 1
+  fi
+  echo "Building forge-sensei client..."
+  mkdir -p "$SENSEI_ROOT/bin"
+  "$FORGE" build "$SENSEI_ROOT/client" -o "$SENSEI_BIN"
 fi
 
-# Test each core operation
 check "status" "$SENSEI_BIN" status
-check "ingest" "$SENSEI_BIN" ingest "$FORGE_ROOT/README.md"
+check "ingest" "$SENSEI_BIN" ingest "$SENSEI_ROOT/../README.md"
 check "query" "$SENSEI_BIN" query "What is FORGE?"
-check "review" "$SENSEI_BIN" review "pure bad\n  do\n    give 42"
+check "review" "$SENSEI_BIN" review "pure bad
+  do
+    give 42"
 check "ingest-fact" "$SENSEI_BIN" ingest-fact "TEST" "This is a smoke test fact"
 
 echo ""
