@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FORGE Sentinel</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <h1>FORGE Sentinel</h1>
+      <p>Repository health from a typed FORGE API</p>
+    </div>
+    <nav aria-label="Observation views" class="views">
+      <a id="link-tree" href="../../observer/static/?server=http%3A%2F%2F127.0.0.1%3A3001#tree">Observer</a>
+      <a id="link-topology" href="../../observer/static/?server=http%3A%2F%2F127.0.0.1%3A3001#topology">Topology</a>
+      <a id="link-costs" href="../../observer/static/?server=http%3A%2F%2F127.0.0.1%3A3001#costs">Costs</a>
+    </nav>
+    <button id="scan-button" type="button">Run scan</button>
+  </header>
+
+  <main>
+    <p id="api-status" class="status" role="status" aria-live="polite">Connecting…</p>
+
+    <section aria-labelledby="overview-heading">
+      <h2 id="overview-heading">Overview</h2>
+      <div class="health-row">
+        <span class="eyebrow">Repo health</span>
+        <span id="health-label" class="badge health-unknown">…</span>
+        <span id="health-confidence" class="confidence">confidence: …</span>
+      </div>
+      <div class="cards">
+        <article class="card">
+          <h3>Commits this week</h3>
+          <p id="metric-velocity" class="value">…</p>
+          <p id="metric-velocity-state" class="state"></p>
+        </article>
+        <article class="card">
+          <h3>Unmerged branches</h3>
+          <p id="metric-branches" class="value">…</p>
+          <p id="metric-branches-state" class="state"></p>
+        </article>
+        <article class="card">
+          <h3>Codebase size (lines)</h3>
+          <p id="metric-size" class="value">…</p>
+          <p id="metric-size-state" class="state"></p>
+        </article>
+      </div>
+      <article class="panel">
+        <div class="panel-head">
+          <h3>Latest insight</h3>
+          <span id="overview-insight-confidence" class="confidence"></span>
+        </div>
+        <p id="overview-insight" class="body-text">…</p>
+      </article>
+    </section>
+
+    <section aria-labelledby="commits-heading">
+      <h2 id="commits-heading">Recent commits</h2>
+      <p id="commits-state" class="state"></p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Hash</th>
+              <th scope="col">Message</th>
+              <th scope="col">Author</th>
+              <th scope="col">Age</th>
+            </tr>
+          </thead>
+          <tbody id="commits-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section aria-labelledby="insights-heading">
+      <h2 id="insights-heading">Insights</h2>
+      <article class="panel">
+        <div class="panel-head">
+          <h3>Latest insight</h3>
+          <span id="insights-latest-confidence" class="confidence"></span>
+        </div>
+        <p id="insights-latest" class="body-text">…</p>
+      </article>
+      <article class="panel">
+        <div class="panel-head">
+          <h3>Last analysis summary</h3>
+          <span id="insights-analysis-confidence" class="confidence"></span>
+        </div>
+        <p id="insights-analysis" class="body-text">…</p>
+      </article>
+    </section>
+
+    <section aria-labelledby="scan-heading">
+      <h2 id="scan-heading">Scan</h2>
+      <article class="panel">
+        <p id="scan-result" class="body-text">No scan run yet.</p>
+        <p id="scan-state" class="state"></p>
+      </article>
+    </section>
+  </main>
+
+  <script src="js/app.js"></script>
+</body>
+</html>

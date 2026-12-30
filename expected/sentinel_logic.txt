@@ -1,0 +1,22 @@
+settings: development|src|*.rs|cargo check
+health known: healthy/sure
+health degraded: degraded/sure
+health off-list: unknown/unknown
+health unknown: unknown/unknown
+health failed command: unknown/unknown
+tier failed command: unknown
+assessor mock: unknown/unknown
+classify mock: unknown
+stored health missing: unknown/unknown
+stored health unsure: healthy/unsure
+stored insight missing: available=false unknown
+stored insight: available=true sure
+pool mock health: unknown/unknown
+pool timeout fallback: unknown -> unknown/unknown
+failed metric: available=false value=[]
+zero metric: available=true value=[0]
+size unavailable: available=false value=[]
+count lines: 2 zero=0
+health label: degraded off-list=unknown
+health confidence: unsure unknown-label=unknown
+sentinel logic ok

@@ -259,10 +259,10 @@ paths = ["command/skill_finder.forge"]
 check = "ok"
 reason = "runs `npx skills find` and requires network access"
 
-# ── Web showcases (known broken until ported) ──────────────────
+# ── Web showcases ───────────────────────────────────────────────
 
 [[cases]]
-name = "sentinel web example"
+name = "sentinel multi-file example"
 paths = [
   "sentinel/server.forge",
   "sentinel/shared.forge",
@@ -270,7 +270,20 @@ paths = [
 check = "ok"
 merge = true
 config = "sentinel/forge.config.toml"
-broken = "uses the removed `Html` type and static web stack (#485); port pending"
+reason = "server system with endpoints; has no standalone fn main"
+
+[[cases]]
+name = "sentinel_logic"
+paths = [
+  "sentinel/test/logic_test.forge",
+  "sentinel/server.forge",
+  "sentinel/shared.forge",
+]
+check = "ok"
+merge = true
+manifest = "sentinel/test/forge.project.toml"
+config = "sentinel/forge.config.toml"
+run = "mock"
 
 [[cases]]
 name = "basic server example"

@@ -1,0 +1,13 @@
+[project]
+name = "sentinel-logic-test"
+version = "0.1.0"
+
+[build]
+entry = "logic_test.forge"
+sources = [
+  "../server.forge",
+  "../shared.forge",
+]
+
+[skills]
+git_analysis = { path = "../skills/git-analysis" }
