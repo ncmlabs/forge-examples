@@ -271,6 +271,24 @@ class ValidatorSelfTests(unittest.TestCase):
         self.assertIn("PASS  mock_ok", output)
         self.assertIn("1 passed, 0 broken, 0 skipped, 0 failed, 1 total", output)
 
+    def test_relative_forge_path_works_for_mock_runs(self):
+        case = {
+            "name": "relative_ok",
+            "paths": ["relative_ok.forge"],
+            "check": "ok",
+            "run": "mock",
+        }
+        write_manifest(self.root, [case])
+        self.make_file("relative_ok.forge")
+        expected = self.root / "expected" / "relative_ok.txt"
+        expected.parent.mkdir()
+        expected.write_text("hello\n", encoding="utf-8")
+        fake = write_fake_forge(self.root, {"check": CHECK_OK, "run": RUN_OK})
+        relative = os.path.relpath(fake, Path.cwd())
+        code, output = run_validator(self.root, relative)
+        self.assertEqual(code, 0)
+        self.assertIn("PASS  relative_ok", output)
+
 
 if __name__ == "__main__":
     unittest.main()

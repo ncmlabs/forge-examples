@@ -602,7 +602,11 @@ def run_build_case(
 
 def validate(root: Path = ROOT, forge: str | None = None) -> int:
     root = root.resolve()
-    forge = forge or forge_binary()
+    forge_value = forge or forge_binary()
+    forge_path = Path(forge_value).expanduser()
+    if not forge_path.is_absolute():
+        forge_path = Path.cwd() / forge_path
+    forge = str(forge_path.resolve())
     try:
         cases = load_cases(root)
     except ValidationError as exc:
