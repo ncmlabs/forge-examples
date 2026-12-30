@@ -5,8 +5,8 @@ use
 task summarize_dir
   gives Text
   do
-    summary = exec "ls -la" >> reason "List the file count from: {_pipe}"
-    when summary.sure -> give summary
+    output = exec "ls -la"
+    when output.sure -> give output >> reason "List the file count from: {_pipe}"
     else -> give "could not summarize"
 
 fn main

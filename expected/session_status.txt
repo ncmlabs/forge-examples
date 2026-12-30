@@ -1,0 +1,6 @@
+=== session.status() test ===
+1. Query nonexistent session:
+   unknown session: does-not-exist
+2. Query another missing session:
+   unknown session: also-missing-123
+All session.status() tests passed!

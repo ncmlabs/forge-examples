@@ -8,20 +8,37 @@ here so people and agents can browse and copy them.
 These folders were imported verbatim from `ncmlabs/forge` `examples/` at commit
 `26b2219` and are validated by `validation.toml`.
 
-## Pinned FORGE version
+## CI and FORGE versions
 
-CI validates every example against the pinned FORGE release **v0.2.0**. The pin
-lives in one place:
+CI validates the examples in one job whose FORGE revision depends on the event
+that started it:
+
+- **Pull requests and pushes to `main`**: checks out the fixed commit in
+  `FORGE_PINNED`, verifies the checked-out SHA, prints it, builds FORGE from
+  source with stable Rust, runs the validator self-tests, then validates all
+  examples.
+- **Nightly (`schedule`) and manual (`workflow_dispatch`)**: checks out the
+  latest tip of the `development` branch, prints the commit used, and runs the
+  same build, self-tests, and validation. A broken example fails the job; it is
+  not allowed to pass silently.
+
+Cache keys include the selected channel (`pinned` or `development`), and each
+channel restores only its own keys, so a nightly build never writes into a
+cache entry that the fixed-commit validation reads. The pinned commit lives in
+one place:
 
 ```yaml
 # .github/workflows/validate.yml
 env:
-  FORGE_VERSION: v0.2.0
+  FORGE_REPO: https://github.com/ncmlabs/forge.git
+  FORGE_PINNED: e131678f654c0223598e11e97850762b05b6e92c
 ```
 
-To bump it: change `FORGE_VERSION` to the new release tag and re-run the
-validator locally against that binary (`FORGE=./forge python3 scripts/validate.py`).
-Some showcases need `v0.2.x` (see the note below), so bumps are not automatic.
+The v0.2.0 release binary is no longer used by validation: the examples target
+the v0.3 development line, where the `Html` type and static web stack were
+removed ([ncmlabs/forge#485](https://github.com/ncmlabs/forge/issues/485)).
+The last commit validated with v0.2.0 is
+`5351e0058caead376926616111c21b59aa9601b8`.
 
 ## Layout
 
@@ -29,19 +46,22 @@ Some showcases need `v0.2.x` (see the note below), so bumps are not automatic.
 | --- | --- |
 | `agents/` | Agent showcases and smoke tests: debate/fact-check pool/support/toolkit agents, Slack responder and adapter, inbound triager, approval gate, PR review bot, clone-dev walking skeleton, mastermind pattern, PR history miner, dev-cycle and wake-rehydration smokes. |
 | `command/` | `command` and `exec` intrinsic acceptance examples: argv, env, workdir, timeouts, background+cancel, stderr, failures, plus exec and skill composition. |
+| `expected/` | Expected mock-run output, one `<case name>.txt` file per `run = "mock"` case. |
 | `forge-sensei/` | FORGE language learning agent: server (agent, flows, web UI with `Html` templates and static assets), client, and its install/pretrain scripts. Imported from `ncmlabs/forge` `workflows/` at `c8c3b1e` (forge#485); scripts still use the old `workflows/forge-sensei` paths until the post-v0.3 refactor. |
 | `observer/` | "Standalone runtime inspector that connects to any running FORGE server" — wardens, confidence, token economy, stuck detection, knowledge stores. |
 | `sentinel/` | "AI-Powered Repo Health Dashboard" — FORGE monitoring FORGE, exercising exec, the skill bridge and `>>` composition. |
 | `server/` | Smallest HTTP server: one `endpoint` backed by a task. |
 | `session/` | Session intrinsics: status, hooks, isolate (git-worktree sandbox), placeholder lifecycle, verification contracts and contradiction detection, plus live Claude/Codex engine variants. |
+| `scripts/` | `validate.py` (example validator) and `test_validate.py` (its self-tests). |
 | `skill_project/` | Project-level skill declarations in `forge.project.toml`. |
 | `skills/` | Skill trees used by the examples (`slack`, `github`, `ollama`) plus a GitHub-skill demo driving `gh` CLI operations. |
-| `tictactoe/` | Multi-agent tic-tac-toe game system (platform, room agent, AI opponent, matchmaking). |
+| `tictactoe/` | Multi-agent tic-tac-toe game system (platform, room agent, AI opponent, matchmaking). `platform.forge` has a deterministic `pure first_free_cell` fallback (`-1` on a full board) and a tagged `check_winner` result; `tictactoe/test` mock-runs the game logic. |
 | `wiki/` | A documentation wiki built entirely in FORGE: browse, confidence-gated search, LLM answers and generated reference docs. |
 
 ## Running an example
 
-Grab a FORGE binary (or download the pinned release) and run from the repo root:
+Grab a FORGE binary (or build one from the FORGE `development` branch with
+stable Rust) and run from the repo root:
 
 ```bash
 # type-check one file, or a whole multi-file project
@@ -56,35 +76,93 @@ FORGE_MOCK=1 forge run command/command_success.forge
 FORGE_MOCK=1 forge run --manifest tictactoe/forge.project.toml
 ```
 
-Validate the whole corpus the way CI does:
+## Validating the examples
+
+The validator uses only the Python standard library (3.11+ for `tomllib`) and
+the `FORGE` binary:
 
 ```bash
-FORGE=./forge python3 scripts/validate.py
+python3 scripts/test_validate.py
+FORGE=/path/to/forge python3 scripts/validate.py
 ```
 
-`scripts/validate.py` mirrors the core suite's `tests/example_validation_tests.rs`:
-`check = "ok"` cases must produce no checker errors (warnings are reported but
-tolerated), `run = "mock"` cases are executed with `FORGE_MOCK=1`, and
-`run = "live_only"` cases are skipped because they need real providers,
-credentials or external side effects.
+`scripts/test_validate.py` runs the validator against a fake `forge` executable
+to exercise its failure modes: wrong mock output, an unlisted `.forge` file, a
+broken case that passes, an unexpected warning in a mock case, and an expected
+diagnostic that does not match.
 
-## Web showcases stay on v0.2.x
+`scripts/validate.py`:
 
-`wiki/`, `sentinel/`, `observer/` and `server/` use the web app stack
-(`endpoint`, `forge serve`, static assets) that is being removed from core in
-[ncmlabs/forge#485](https://github.com/ncmlabs/forge/issues/485). They stay
-pinned to the v0.2.x release line until they are ported to whatever replaces it;
-the remaining folders can follow newer releases.
+- Rejects manifest fields it does not know (including the retired `pending`),
+  duplicate case names, and invalid `check`/`run` values. Field types are not
+  validated separately; a wrong type may simply raise. Every `.forge` file git
+  reports (tracked or new, excluding ignored files) must be listed in a case's
+  `paths` or in a manifest's `[build]` entry/sources; otherwise the validator
+  fails and names the unlisted file.
+- Runs each `forge` invocation with a sanitized environment: a fresh empty
+  `HOME`, `TMPDIR` inside the validator's temporary directory, `PATH=/usr/bin:/bin`,
+  and only `FORGE_CONFIG` / `FORGE_MOCK=1` when the case asks for them. Inherited
+  provider, API-key, and user configuration variables are not passed through.
+  Mock runs use a per-case working directory so runtime state does not leak
+  between cases or into the checkout.
+- Uses `forge check --json` and evaluates the exit code, `status`, and
+  diagnostics independently for each invocation (exit codes outside 0, 1, and
+  2 or unknown statuses are reported). `check = "ok"` rejects errors and runtime
+  failures and allows warnings for check-only cases (counted and reported). A
+  mock-runnable case must be warning-free before it is run. `check = "error"`
+  requires error diagnostics and every `expect` entry to match a reported
+  diagnostic code or message.
+- Runs `run = "mock"` cases with `FORGE_MOCK=1 forge run --json` and compares the
+  joined `data.output` lines with `expected/<name>.txt` (trailing newlines are
+  ignored). `run_error` expects a runtime failure containing the given text
+  instead; the `command_timeout` case uses this with an empty expected file.
+  `run = "live_only"` cases still go through the same check; when it passes the
+  run is skipped, the case is printed as passed with `run skipped: live_only`,
+  and the summary counts it as passed (the `skipped` count stays 0).
+- Runs `build = true` cases with `forge build --dry-run --json` and checks the
+  exit code, status, and detected program kind (`Executable`, `Server`,
+  `AgentCli`). The build cases cover all three kinds, including manifest-based
+  projects. Compiling one generated program takes about 70 seconds and
+  generated target artifacts are not reused between programs, so compiling
+  every build case would take more than two minutes per validation run; the
+  validator therefore validates the generated project without compiling it. To
+  produce a binary, run `forge build <file-or-manifest>` manually.
+- Checks `broken` cases and reports them as `BROKEN` when they fail as expected.
+  A broken case that passes fails the validator so the marker cannot go stale.
+  The four broken web showcases below use this marker.
+
+### `validation.toml` fields
+
+| Field | Meaning |
+| --- | --- |
+| `name` | Required, unique case name. Expected mock output is `expected/<name>.txt`. |
+| `paths` | Required, non-empty list of `.forge` files in the case. |
+| `check` | `"ok"` (no errors allowed) or `"error"` (errors required; see `expect`). |
+| `expect` | For `check = "error"`, strings that must each match a diagnostic code exactly or appear in a diagnostic message. |
+| `merge` | `true` composes `paths` into one check; otherwise files are checked one by one. |
+| `manifest` | `forge.project.toml` passed to `forge check`, `run`, and `build`; also contributes its `[build]` entry/sources to coverage. |
+| `config` | Path passed as `FORGE_CONFIG` for check/run/build. |
+| `run` | `"mock"`, `"live_only"`, or omitted for check-only cases. |
+| `run_error` | For `run = "mock"`, a substring the expected runtime error must contain. |
+| `build` | `true` runs `forge build --dry-run --json` for the case. |
+| `broken` | Reason a showcase is known broken; it is still checked. |
+| `reason` | Why a case is check-only (or a note when it is also a build case). |
+
+## Broken web showcases
+
+The multi-file `wiki`, `sentinel`, `observer`, and `forge-sensei` showcases use
+the removed `Html` type, `{!expr}` interpolation, `markdown.render`, and the
+static web stack ([ncmlabs/forge#485](https://github.com/ncmlabs/forge/issues/485)).
+They are marked `broken` in `validation.toml` and must be ported or removed
+when the replacement stack lands. `wiki/client.forge` and the `forge-sensei`
+single-file and client workflows still pass the checker and are validated
+separately.
 
 ## Known limitations
 
-The `slack`, `github` and `ollama` skill trees live in `skills/`, and the
-manifests and configs that reference them were rewritten to resolve in this
-layout. `forge check` has no `--manifest`/`--config` flag yet, so the pinned CLI
-cannot register those capabilities — tracked as
-[ncmlabs/forge#495](https://github.com/ncmlabs/forge/issues/495). The eight
-affected cases (`agents/slack-responder`, `agents/inbound-triager`,
-`agents/pr-review-bot`, `agents/slack-adapter`, `agents/clone-dev-skeleton`,
-`agents/pr-history-miner`, `sentinel/`, `skill_project/`) carry
-`pending = "ncmlabs/forge#495"` in `validation.toml`, are reported as `PENDING`
-and are not counted as failures; drop the marker once the flag lands.
+- The four web-showcase projects above are known broken until ported (#485).
+- Generated Rust projects are validated and kind-checked with
+  `forge build --dry-run`, not compiled, for the timing reason above.
+- Mock runs validate output only; cases that need real Slack/GitHub adapters,
+  network access, external agents, or persistent storage are checked but not
+  run in the required validation.

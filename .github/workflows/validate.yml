@@ -5,22 +5,86 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
 
-# Pinned FORGE release used to validate the examples. Bump this in one place.
+permissions:
+  contents: read
+
 env:
-  FORGE_VERSION: v0.2.0
+  FORGE_REPO: https://github.com/ncmlabs/forge.git
+  FORGE_PINNED: e131678f654c0223598e11e97850762b05b6e92c
 
 jobs:
-  examples:
+  validate:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Install FORGE ${{ env.FORGE_VERSION }}
+
+      - name: Select FORGE revision
+        id: select
         run: |
-          curl -sSL -o forge.tar.gz \
-            "https://github.com/ncmlabs/forge/releases/download/${FORGE_VERSION}/forge-x86_64-unknown-linux-gnu.tar.gz"
-          tar xzf forge.tar.gz
-          ./forge --version
+          case "${{ github.event_name }}" in
+            pull_request|push)
+              channel=pinned
+              ref="$FORGE_PINNED"
+              ;;
+            *)
+              channel=development
+              ref=development
+              ;;
+          esac
+          echo "FORGE channel: $channel ($ref)"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
+      - name: Check out FORGE
+        id: forge
+        run: |
+          git init -q .cache/forge
+          git -C .cache/forge remote add origin "$FORGE_REPO"
+          git -C .cache/forge fetch --depth 1 origin "${{ steps.select.outputs.ref }}"
+          git -C .cache/forge checkout --detach FETCH_HEAD
+          sha=$(git -C .cache/forge rev-parse HEAD)
+          if [ "${{ steps.select.outputs.channel }}" = "pinned" ]; then
+            test "$sha" = "$FORGE_PINNED"
+          fi
+          echo "FORGE ${{ steps.select.outputs.channel }} commit: $sha"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: Install Rust stable
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+          rustc --version
+
+      # Cache keys include the selected channel: pinned runs only read and
+      # write pinned keys, and development runs only read and write
+      # development keys. A nightly build can never populate a cache entry
+      # that the fixed-commit validation reads.
+      - name: Cache Cargo and FORGE build
+        uses: actions/cache@v4
+        with:
+          path: |
+            .cache/cargo-home/registry
+            .cache/cargo-home/git
+            .cache/forge/target
+          key: ${{ runner.os }}-forge-${{ steps.select.outputs.channel }}-${{ steps.forge.outputs.sha }}
+          restore-keys: |
+            ${{ runner.os }}-forge-${{ steps.select.outputs.channel }}-
+
+      - name: Build FORGE
+        working-directory: .cache/forge
+        env:
+          CARGO_HOME: ${{ github.workspace }}/.cache/cargo-home
+        run: |
+          cargo build --locked
+          ./target/debug/forge --version
+
+      - name: Run validator self-tests
+        run: python3 scripts/test_validate.py
+
       - name: Validate examples
-        run: FORGE=./forge python3 scripts/validate.py
+        run: FORGE=.cache/forge/target/debug/forge python3 scripts/validate.py

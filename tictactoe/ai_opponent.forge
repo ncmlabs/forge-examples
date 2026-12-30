@@ -10,8 +10,8 @@ agent ai_opponent
   on request_move(board: Text)
     analysis = reason "Analyze this tic-tac-toe board and pick the best move for O: {board}"
     when analysis.sure -> give analysis
-    when analysis.unsure -> give pick_random(board)
-    else -> give pick_random(board)
+    when analysis.unsure -> give first_free_cell(board)
+    else -> give first_free_cell(board)
 
   on game_over(result: Text)
     if result == "win"

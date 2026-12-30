@@ -1,0 +1,4 @@
+=== FORGE Exec Primitive Demo ===
+Hello from exec!
+
+=== Demo complete ===

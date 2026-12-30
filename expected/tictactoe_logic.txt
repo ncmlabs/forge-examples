@@ -1,0 +1,15 @@
+empty free: 0
+taken free: 3
+full free: -1
+empty winner: continue
+top row: winner X
+middle row: winner O
+bottom row: winner X
+left column: winner X
+middle column: winner O
+right column: winner X
+main diagonal: winner O
+other diagonal: winner X
+draw: draw
+next X: O
+next O: X
