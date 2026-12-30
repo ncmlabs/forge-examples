@@ -91,3 +91,6 @@ jobs:
 
       - name: Check wiki JSON API
         run: FORGE=.cache/forge/target/debug/forge python3 scripts/check_wiki_api.py
+
+      - name: Check sentinel JSON API
+        run: FORGE=.cache/forge/target/debug/forge python3 scripts/check_sentinel_api.py

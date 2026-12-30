@@ -3,3 +3,6 @@
 
 # FORGE runtime state written by examples.
 .forge-data/
+
+# Python bytecode from validator scripts.
+__pycache__/
