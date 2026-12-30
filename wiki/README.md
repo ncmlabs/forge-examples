@@ -24,11 +24,13 @@ From the repository root:
 # Terminal 1 — FORGE JSON API (default http://127.0.0.1:3000)
 FORGE_MOCK=1 forge serve wiki/server.forge -s wiki/shared.forge
 
-# Terminal 2 — static front end
-python3 -m http.server 8000 --directory wiki/static
+# Terminal 2 — static front end (serve from the repository root so the shared
+# Markdown renderer at shared/markdown.js is reachable)
+python3 -m http.server 8000 --directory .
+# open http://127.0.0.1:8000/wiki/static/
 
 # Open in browser
-open 'http://127.0.0.1:8000/?server=http://127.0.0.1:3000'
+open 'http://127.0.0.1:8000/wiki/static/?server=http://127.0.0.1:3000'
 ```
 
 `forge serve` automatically finds [`forge.config.toml`](forge.config.toml) next
@@ -145,13 +147,14 @@ The browser app lives in `static/`:
 static/
   index.html          Shell, sidebar, and accessible skip link
   css/style.css       Responsive light/dark styles (OS color-scheme)
-  js/app.js           Hash router, API client, safe Markdown renderer
+  js/app.js           Hash router and API client
 ```
 
 - **No framework, no CDN, no `innerHTML`**: server strings are rendered through
-  DOM text nodes. The Markdown renderer supports headings, lists, fenced code
-  blocks with copy buttons, tables, blockquotes, bold/italic, inline code, and
-  links.
+  DOM text nodes. Wiki-specific link rewriting lives in `js/app.js`; the shared
+  Markdown renderer (`../../shared/markdown.js`, also used by forge-sensei)
+  supports headings, lists, fenced code blocks with copy buttons, tables,
+  blockquotes, bold/italic, inline code, and links.
 - Links of the form `/docs?slug=<slug>` are rewritten to `#/page/<slug>`;
   external `http(s)` links open in a new tab with `rel="noopener noreferrer"`.
   Other schemes such as `javascript:` are rendered as plain text, and raw HTML

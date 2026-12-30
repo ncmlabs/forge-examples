@@ -5,6 +5,18 @@ use
   web.post
   env.get
   proc.exit
+  text.replace
+
+# FORGE's web.post sends text/plain and has no URL encoder. The server accepts
+# form-encoded text bodies, so encode the characters its parser splits on.
+pure form_encode
+  needs value: Text
+  gives Text
+  do
+    encoded = text.replace(value, "%", "%25")
+    encoded = text.replace(encoded, "&", "%26")
+    encoded = text.replace(encoded, "+", "%2B")
+    give encoded
 
 agent forge_sensei_client
   on check
@@ -26,64 +38,64 @@ agent forge_sensei_client
 
   on query(question: Text)
     base = env.get("FORGE_SENSEI_SERVER", "http://127.0.0.1:3000")
-    payload = "question={question}"
+    payload = "question={form_encode(question)}"
     response = try web.post("{base}/api/ask", payload) or ""
     if response == ""
-      say "server unreachable at {base}"
+      say "request failed at {base} (server unreachable or rejected the request)"
       proc.exit(1)
     say response
 
   on review(code: Text)
     base = env.get("FORGE_SENSEI_SERVER", "http://127.0.0.1:3000")
-    payload = "code={code}"
+    payload = "code={form_encode(code)}"
     response = try web.post("{base}/api/review", payload) or ""
     if response == ""
-      say "server unreachable at {base}"
+      say "request failed at {base} (server unreachable or rejected the request)"
       proc.exit(1)
     say response
 
   on ingest(document_path: Text)
     base = env.get("FORGE_SENSEI_SERVER", "http://127.0.0.1:3000")
-    payload = "document_path={document_path}"
+    payload = "document_path={form_encode(document_path)}"
     response = try web.post("{base}/api/ingest", payload) or ""
     if response == ""
-      say "server unreachable at {base}"
+      say "request failed at {base} (server unreachable or rejected the request)"
       proc.exit(1)
     say response
 
   on ingest_fact(category: Text, fact: Text)
     base = env.get("FORGE_SENSEI_SERVER", "http://127.0.0.1:3000")
-    payload = "category={category}&fact={fact}"
+    payload = "category={form_encode(category)}&fact={form_encode(fact)}"
     response = try web.post("{base}/api/ingest-fact", payload) or ""
     if response == ""
-      say "server unreachable at {base}"
+      say "request failed at {base} (server unreachable or rejected the request)"
       proc.exit(1)
     say response
 
   on learn_from_session(question: Text, resolution: Text)
     base = env.get("FORGE_SENSEI_SERVER", "http://127.0.0.1:3000")
-    payload = "question={question}&resolution={resolution}"
+    payload = "question={form_encode(question)}&resolution={form_encode(resolution)}"
     response = try web.post("{base}/api/learn-from-session", payload) or ""
     if response == ""
-      say "server unreachable at {base}"
+      say "request failed at {base} (server unreachable or rejected the request)"
       proc.exit(1)
     say response
 
   on deep_dive(topic: Text)
     base = env.get("FORGE_SENSEI_SERVER", "http://127.0.0.1:3000")
-    payload = "topic={topic}"
+    payload = "topic={form_encode(topic)}"
     response = try web.post("{base}/api/deep-dive", payload) or ""
     if response == ""
-      say "server unreachable at {base}"
+      say "request failed at {base} (server unreachable or rejected the request)"
       proc.exit(1)
     say response
 
   on assess_detailed(test_input: Text, expected: Text)
     base = env.get("FORGE_SENSEI_SERVER", "http://127.0.0.1:3000")
-    payload = "test_input={test_input}&expected={expected}"
+    payload = "test_input={form_encode(test_input)}&expected={form_encode(expected)}"
     response = try web.post("{base}/api/assess-detailed", payload) or ""
     if response == ""
-      say "server unreachable at {base}"
+      say "request failed at {base} (server unreachable or rejected the request)"
       proc.exit(1)
     say response
 
@@ -92,6 +104,6 @@ agent forge_sensei_client
     payload = "score={score}"
     response = try web.post("{base}/api/update-mastery", payload) or ""
     if response == ""
-      say "server unreachable at {base}"
+      say "request failed at {base} (server unreachable or rejected the request)"
       proc.exit(1)
     say response

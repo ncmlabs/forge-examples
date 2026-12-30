@@ -8,7 +8,7 @@ code, status and diagnostics; `expect` matches error codes or messages, and
 FORGE_MOCK=1 and compare with `expected/<name>.txt` (warning-free);
 `run_error` expects a runtime error substring. `live_only` cases are checked
 but not run. `build` runs `forge build --dry-run --json` for validation and
-kind. `broken` showcases fail the run if their check unexpectedly passes.
+kind.
 
 Coverage: every `.forge` file git reports must be in a case's paths or a
 manifest's [build] entry/sources.
@@ -28,7 +28,7 @@ ROOT = Path(__file__).resolve().parent.parent
 CHECK_TIMEOUT = RUN_TIMEOUT = BUILD_TIMEOUT = 120
 KNOWN_FIELDS = {
     "name", "paths", "check", "expect", "merge", "manifest", "config",
-    "run", "reason", "build", "broken", "run_error",
+    "run", "reason", "build", "run_error",
 }
 
 class ValidationError(Exception):
@@ -275,21 +275,11 @@ def validate(root: Path = ROOT, forge: str | None = None) -> int:
         for directory in (home, tmpdir, work_root):
             directory.mkdir()
 
-        passed = broken = failed = 0
+        passed = failed = 0
         for index, case in enumerate(cases):
             name = case["name"]
             try:
                 outcome = run_case_check(forge, root, case, home, tmpdir)
-                if case.get("broken"):
-                    if ok_check_failure(outcome) is None:
-                        failed += 1
-                        print(f"FAIL  {name} - broken case passed check; remove the broken mark: "
-                              f"{case['broken']}")
-                    else:
-                        broken += 1
-                        print(f"BROKEN  {name} - {case['broken']}")
-                    continue
-
                 failure = (ok_check_failure(outcome) if case["check"] == "ok"
                            else expected_error_failure(case, outcome))
                 if failure:
@@ -339,8 +329,7 @@ def validate(root: Path = ROOT, forge: str | None = None) -> int:
                 failed += 1
                 print(f"FAIL  {name} - {exc}")
 
-        print(f"\n{passed} passed, {broken} broken, 0 skipped, {failed} failed, "
-              f"{len(cases)} total")
+        print(f"\n{passed} passed, 0 skipped, {failed} failed, {len(cases)} total")
         return 1 if failed else 0
 
 def main() -> int:

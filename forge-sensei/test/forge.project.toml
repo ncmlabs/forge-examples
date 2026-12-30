@@ -1,0 +1,10 @@
+[project]
+name = "forge-sensei-logic-test"
+version = "0.1.0"
+
+[build]
+entry = "logic_test.forge"
+sources = [
+  "../shared/types.forge",
+  "../server/tasks.forge",
+]

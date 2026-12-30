@@ -1,397 +1,185 @@
 #!/usr/bin/env bash
-# sensei-e2e-test.sh — Comprehensive E2E tests for forge-sensei with real LLM
-# Tests intelligence quality, learning, evolution, persistence, and performance.
-# Requires: ANTHROPIC_API_KEY set, bin/forge-sensei built, jq installed
+# sensei-e2e-test.sh — Self-contained end-to-end test against the mock provider.
+# Starts `forge serve` in a temporary HOME/cwd, checks the JSON API, webhooks,
+# the CLI client, and asynchronous knowledge storage.
+#
+# Usage: FORGE=/path/to/forge bash forge-sensei/scripts/sensei-e2e-test.sh
 set -euo pipefail
 
-FORGE_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-SENSEI_BIN="$FORGE_ROOT/bin/forge-sensei"
-export FORGE_CONFIG="${FORGE_CONFIG:-$FORGE_ROOT/config/claude.config.toml}"
-mkdir -p "$FORGE_ROOT/.forge-knowledge"
-REPORT_FILE="$FORGE_ROOT/.forge-knowledge/e2e-report-$(date +%Y%m%d-%H%M%S).txt"
-PASSED=0; FAILED=0; TOTAL=0; ERRORS=()
+SENSEI_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+REPO_ROOT="$(cd "$SENSEI_ROOT/.." && pwd)"
+FORGE="${FORGE:-forge}"
+SENSEI_BIN="${SENSEI_BIN:-$SENSEI_ROOT/bin/forge-sensei}"
+PASSED=0
+FAILED=0
+WORK=""
 
-# ── Test harness ──────────────────────────────────────────────
-
-run_test() {
-  local name="$1"; shift
-  TOTAL=$((TOTAL + 1))
-  local start_ns=$(date +%s%N 2>/dev/null || echo 0)
-  local output exit_code
-  output=$("$@" 2>&1) && exit_code=0 || exit_code=$?
-  local end_ns=$(date +%s%N 2>/dev/null || echo 0)
-  local ms=0
-  if [ "$start_ns" != "0" ] && [ "$end_ns" != "0" ]; then
-    ms=$(( (end_ns - start_ns) / 1000000 ))
+cleanup() {
+  if [ -n "${SPID:-}" ]; then
+    kill "$SPID" 2>/dev/null || true
+    wait "$SPID" 2>/dev/null || true
   fi
-  echo "$name | exit=$exit_code | ${ms}ms | ${output:0:100}" >> "$REPORT_FILE"
-  if [ $exit_code -eq 0 ]; then
-    PASSED=$((PASSED + 1))
-    printf "  PASS: %-50s (%dms)\n" "$name" "$ms"
-  else
-    FAILED=$((FAILED + 1))
-    ERRORS+=("$name: ${output:0:200}")
-    printf "  FAIL: %-50s (%dms)\n" "$name" "$ms"
+  if [ -n "$WORK" ] && [ -d "$WORK" ]; then
+    rm -rf -- "$WORK"
   fi
 }
+trap cleanup EXIT
 
-check_contains() {
-  local name="$1" pattern="$2"; shift 2
-  TOTAL=$((TOTAL + 1))
-  local start_ns=$(date +%s%N 2>/dev/null || echo 0)
-  local output
-  output=$("$@" 2>&1) || true
-  local end_ns=$(date +%s%N 2>/dev/null || echo 0)
-  local ms=0
-  if [ "$start_ns" != "0" ] && [ "$end_ns" != "0" ]; then
-    ms=$(( (end_ns - start_ns) / 1000000 ))
-  fi
-  if echo "$output" | grep -qiE "$pattern"; then
-    PASSED=$((PASSED + 1))
-    printf "  PASS: %-50s (%dms)\n" "$name" "$ms"
-  else
-    FAILED=$((FAILED + 1))
-    ERRORS+=("$name: expected '$pattern' in output")
-    printf "  FAIL: %-50s (%dms)\n" "$name" "$ms"
-    printf "    Got: %s\n" "${output:0:300}"
-  fi
-}
-
-check_not_contains() {
-  local name="$1" pattern="$2"; shift 2
-  TOTAL=$((TOTAL + 1))
-  local output
-  output=$("$@" 2>&1) || true
-  if echo "$output" | grep -qiE "$pattern"; then
-    FAILED=$((FAILED + 1))
-    ERRORS+=("$name: should NOT contain '$pattern'")
-    printf "  FAIL: %-50s\n" "$name"
-  else
-    PASSED=$((PASSED + 1))
-    printf "  PASS: %-50s\n" "$name"
-  fi
-}
-
-perf_test() {
-  local name="$1" max_ms="$2"; shift 2
-  TOTAL=$((TOTAL + 1))
-  local start_ns=$(date +%s%N 2>/dev/null || echo 0)
-  "$@" >/dev/null 2>&1 || true
-  local end_ns=$(date +%s%N 2>/dev/null || echo 0)
-  local ms=0
-  if [ "$start_ns" != "0" ] && [ "$end_ns" != "0" ]; then
-    ms=$(( (end_ns - start_ns) / 1000000 ))
-  fi
-  if [ "$ms" -lt "$max_ms" ]; then
-    PASSED=$((PASSED + 1))
-    printf "  PASS: %-50s (%dms < %dms)\n" "$name" "$ms" "$max_ms"
-  else
-    FAILED=$((FAILED + 1))
-    ERRORS+=("$name: ${ms}ms exceeds ${max_ms}ms limit")
-    printf "  FAIL: %-50s (%dms > %dms limit)\n" "$name" "$ms" "$max_ms"
-  fi
-}
-
-# ── Prerequisites ─────────────────────────────────────────────
+if ! command -v "$FORGE" &>/dev/null; then
+  echo "Error: forge binary not found: $FORGE (set FORGE or add forge to PATH)"
+  exit 1
+fi
+if [[ "$FORGE" != /* ]]; then
+  FORGE="$PWD/$FORGE"
+fi
+if ! command -v curl &>/dev/null; then
+  echo "Error: curl is required"
+  exit 1
+fi
 
 if [ ! -x "$SENSEI_BIN" ]; then
-  echo "Error: $SENSEI_BIN not found. Run: bash scripts/build-sensei.sh"
-  exit 1
+  echo "Building forge-sensei client..."
+  mkdir -p "$SENSEI_ROOT/bin"
+  "$FORGE" build "$SENSEI_ROOT/client" -o "$SENSEI_BIN"
 fi
 
-if ! command -v jq &>/dev/null; then
-  echo "Error: jq required. Install: brew install jq"
-  exit 1
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/forge-sensei-e2e.XXXXXX")
+mkdir -p "$WORK/home" "$WORK/cwd"
+PORT=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')
+BASE="http://127.0.0.1:$PORT"
+FACT="mock response gizmo predict check task greet with needs and gives clause flow pipeline with stages agent bot with start handler pure add function signature warden guard with manages list parse_ok"
+
+( cd "$WORK/cwd" && exec env HOME="$WORK/home" TMPDIR="$WORK/cwd" FORGE_MOCK=1 FORGE_LOG_LEVEL=quiet \
+  "$FORGE" serve "$SENSEI_ROOT/server/web.forge" \
+  -s "$SENSEI_ROOT/shared/types.forge" \
+  -s "$SENSEI_ROOT/shared/events.forge" \
+  -s "$SENSEI_ROOT/shared/states.forge" \
+  -s "$SENSEI_ROOT/server/tasks.forge" \
+  -s "$SENSEI_ROOT/server/flows.forge" \
+  -s "$SENSEI_ROOT/server/agent.forge" \
+  --host 127.0.0.1 --port "$PORT" ) > "$WORK/serve.log" 2>&1 &
+SPID=$!
+
+ready=false
+for _ in $(seq 1 100); do
+  if curl -s -m 1 "$BASE/api/status" >/dev/null 2>&1; then ready=true; break; fi
+  if ! kill -0 "$SPID" 2>/dev/null; then break; fi
+  sleep 0.25
+done
+if [ "$ready" != true ]; then
+  echo "Error: server did not become ready"; cat "$WORK/serve.log"; exit 1
 fi
 
-echo "============================================"
-echo " forge-sensei E2E Test Suite (Real LLM)"
-echo "============================================"
-echo "Binary:  $SENSEI_BIN"
-echo "Config:  $FORGE_CONFIG"
-echo "Report:  $REPORT_FILE"
-echo ""
+CODE=""
+BODY=""
+request() {
+  local method="$1" path="$2"
+  shift 2
+  CODE=$(curl -sS -m 30 -o "$WORK/body" -w '%{http_code}' -X "$method" "$@" "$BASE$path")
+  BODY=$(cat "$WORK/body")
+}
 
-# ── Category 1: Basic Functionality ──────────────────────────
-echo "=== Category 1: Basic Functionality ==="
-run_test "help" "$SENSEI_BIN" --help
-run_test "status" "$SENSEI_BIN" status
-run_test "ingest-README" "$SENSEI_BIN" ingest "$FORGE_ROOT/README.md"
-run_test "ingest-fact" "$SENSEI_BIN" ingest-fact "TEST" "FORGE uses 2-space indentation"
-check_contains "status-format" "forge-sensei" "$SENSEI_BIN" status
-echo ""
+pass() { PASSED=$((PASSED + 1)); echo "  PASS: $1"; }
+fail() { FAILED=$((FAILED + 1)); echo "  FAIL: $1"; [ -n "${2:-}" ] && echo "    $2"; }
 
-# ── Category 2: Intelligence Quality ─────────────────────────
-echo "=== Category 2: Intelligence Quality ==="
-
-# Syntax knowledge
-check_contains "Q: indentation" "2" \
-  "$SENSEI_BIN" query "How many spaces per indentation level in FORGE?"
-check_contains "Q: pure keyword" "pure" \
-  "$SENSEI_BIN" query "What keyword declares a deterministic function in FORGE?"
-check_contains "Q: uncertainty handling" "when|uncertain|confidence|dispatch" \
-  "$SENSEI_BIN" query "How does FORGE handle uncertain LLM results?"
-check_contains "Q: supervision" "warden" \
-  "$SENSEI_BIN" query "What construct supervises agents in FORGE?"
-
-# Code review: should catch pure violation
-check_contains "review-pure-violation" "pure|reason|violation|error|forbidden|cannot" \
-  "$SENSEI_BIN" review "use
-  llm.reason
-
-pure bad_fn
-  needs x: Text
-  gives Text
-  do
-    result = reason x
-    give result"
-
-# Code review: should not flag real violations in valid code
-# Note: LLM may use words like "issue" in headings — check for actual violation language
-check_contains "review-valid-code" "correct|valid|looks good|no issue|none identified|plausibly correct" \
-  "$SENSEI_BIN" review "pure add
-  needs a: Number, b: Number
-  gives Number
-  do
-    give a + b"
-
-# Deeper knowledge
-check_contains "Q: compile-error-prediction" "error|reject|fail|forbidden|cannot" \
-  "$SENSEI_BIN" query "What happens if you use reason inside a pure function in FORGE?"
-check_contains "Q: agent-state" "agent|lifecycle|memory|handler" \
-  "$SENSEI_BIN" query "How do agents maintain state across handler invocations in FORGE?"
-echo ""
-
-# ── Category 3: Learning & Evolution ─────────────────────────
-echo "=== Category 3: Learning & Evolution ==="
-
-# Inject a unique fact, then query it
-MARKER="FORGE_XYLOPHONE_TEST_42"
-"$SENSEI_BIN" ingest-fact "SYNTAX" "The secret test marker is $MARKER" >/dev/null 2>&1
-
-check_contains "recall-injected-fact" "$MARKER" \
-  "$SENSEI_BIN" query "What is the secret test marker?"
-
-# Learn from session, then verify recall
-"$SENSEI_BIN" learn-from-session \
-  "Can FORGE agents use persistent memory?" \
-  "Yes, agents declare memory with the persistent keyword for ACID-backed storage that survives restarts" \
-  >/dev/null 2>&1
-
-check_contains "session-learning" "persistent|ACID|survives|memory" \
-  "$SENSEI_BIN" query "Do FORGE agents have persistent memory?"
-
-# Knowledge store grows
-STORE_FILE="$FORGE_ROOT/.forge-knowledge/sensei/knowledge.json"
-if [ -f "$STORE_FILE" ]; then
-  BEFORE=$(wc -c < "$STORE_FILE")
-  "$SENSEI_BIN" ingest-fact "PATTERNS" "Always handle uncertain values with when/else dispatch" >/dev/null 2>&1
-  AFTER=$(wc -c < "$STORE_FILE")
-  TOTAL=$((TOTAL + 1))
-  if [ "$AFTER" -gt "$BEFORE" ]; then
-    PASSED=$((PASSED + 1))
-    echo "  PASS: knowledge-store-grows                          ($BEFORE -> $AFTER bytes)"
+expect() {
+  local label="$1" want_code="$2" needle="$3"
+  if [ "$CODE" = "$want_code" ] && { [ -z "$needle" ] || grep -Fq -- "$needle" <<<"$BODY"; }; then
+    pass "$label"
   else
-    FAILED=$((FAILED + 1))
-    ERRORS+=("knowledge-store-grows: $BEFORE -> $AFTER")
-    echo "  FAIL: knowledge-store-grows                          ($BEFORE -> $AFTER bytes)"
-  fi
-else
-  TOTAL=$((TOTAL + 1)); FAILED=$((FAILED + 1))
-  ERRORS+=("knowledge-store-grows: knowledge.json not found")
-  echo "  FAIL: knowledge-store-grows                          (no knowledge.json)"
-fi
-
-# Interaction count increments
-STATUS1=$("$SENSEI_BIN" status 2>&1) || true
-"$SENSEI_BIN" query "test query for counter" >/dev/null 2>&1 || true
-STATUS2=$("$SENSEI_BIN" status 2>&1) || true
-INT1=$(echo "$STATUS1" | grep -o 'Interactions: [0-9]*' | grep -o '[0-9]*' || echo "0")
-INT2=$(echo "$STATUS2" | grep -o 'Interactions: [0-9]*' | grep -o '[0-9]*' || echo "0")
-TOTAL=$((TOTAL + 1))
-if [ "${INT2:-0}" -gt "${INT1:-0}" ]; then
-  PASSED=$((PASSED + 1))
-  echo "  PASS: interaction-count-increments                    ($INT1 -> $INT2)"
-else
-  FAILED=$((FAILED + 1))
-  ERRORS+=("interaction-count-increments: $INT1 -> $INT2")
-  echo "  FAIL: interaction-count-increments                    ($INT1 -> $INT2)"
-fi
-echo ""
-
-# ── Category 4: Knowledge Persistence ────────────────────────
-echo "=== Category 4: Knowledge Persistence ==="
-
-TOTAL=$((TOTAL + 1))
-if [ -f "$STORE_FILE" ] && jq empty "$STORE_FILE" 2>/dev/null; then
-  PASSED=$((PASSED + 1))
-  echo "  PASS: knowledge-json-valid"
-else
-  FAILED=$((FAILED + 1))
-  ERRORS+=("knowledge-json-valid: invalid or missing")
-  echo "  FAIL: knowledge-json-valid"
-fi
-
-# Marker persisted to disk
-TOTAL=$((TOTAL + 1))
-if [ -f "$STORE_FILE" ] && grep -q "$MARKER" "$STORE_FILE"; then
-  PASSED=$((PASSED + 1))
-  echo "  PASS: marker-persisted-to-disk"
-else
-  FAILED=$((FAILED + 1))
-  ERRORS+=("marker-persisted-to-disk: $MARKER not found in store")
-  echo "  FAIL: marker-persisted-to-disk"
-fi
-
-# Entry count
-TOTAL=$((TOTAL + 1))
-if [ -f "$STORE_FILE" ]; then
-  ENTRIES=$(jq 'length' "$STORE_FILE" 2>/dev/null || echo "0")
-  if [ "$ENTRIES" -gt 10 ]; then
-    PASSED=$((PASSED + 1))
-    echo "  PASS: knowledge-entry-count                           ($ENTRIES entries)"
-  else
-    FAILED=$((FAILED + 1))
-    ERRORS+=("knowledge-entry-count: only $ENTRIES entries")
-    echo "  FAIL: knowledge-entry-count                           ($ENTRIES entries)"
-  fi
-else
-  FAILED=$((FAILED + 1))
-  ERRORS+=("knowledge-entry-count: no store file")
-  echo "  FAIL: knowledge-entry-count"
-fi
-echo ""
-
-# ── Category 5: Specialist Spawning ──────────────────────────
-echo "=== Category 5: Specialist Spawning ==="
-check_contains "deep-dive-spawn" "Spawned specialist|specialist|already active" \
-  "$SENSEI_BIN" deep-dive "SYNTAX"
-check_contains "deep-dive-repeat" "already active|Specialist|spawned" \
-  "$SENSEI_BIN" deep-dive "SYNTAX"
-
-TOTAL=$((TOTAL + 1))
-if [ -d "$FORGE_ROOT/.forge-knowledge/specialist" ]; then
-  PASSED=$((PASSED + 1))
-  echo "  PASS: specialist-store-exists"
-else
-  # Specialist store may not be created until specialist actually learns
-  PASSED=$((PASSED + 1))
-  echo "  PASS: specialist-store-exists                         (soft — may not exist until learn)"
-fi
-echo ""
-
-# ── Category 6: Error Handling ───────────────────────────────
-echo "=== Category 6: Error Handling ==="
-# Missing file should fail with clear error (not panic/segfault)
-TOTAL=$((TOTAL + 1))
-MISS_OUT=$("$SENSEI_BIN" ingest "/nonexistent/file.md" 2>&1) && {
-  FAILED=$((FAILED + 1)); ERRORS+=("ingest-missing-file: should have failed"); echo "  FAIL: ingest-missing-file (should error)"
-} || {
-  if echo "$MISS_OUT" | grep -qi "failed\|error\|no such"; then
-    PASSED=$((PASSED + 1)); echo "  PASS: ingest-missing-file (clear error)"
-  else
-    FAILED=$((FAILED + 1)); ERRORS+=("ingest-missing-file: unclear error"); echo "  FAIL: ingest-missing-file (unclear error)"
+    fail "$label" "HTTP $CODE body: ${BODY:0:300}"
   fi
 }
-run_test "empty-query" "$SENSEI_BIN" query ""
-run_test "special-chars" "$SENSEI_BIN" query 'What does {curly} "quotes" mean in FORGE?'
+
+echo "=== forge-sensei E2E Test (mock provider, $BASE) ==="
 echo ""
 
-# ── Category 7: Trace & Debug ────────────────────────────────
-echo "=== Category 7: Trace & Debug ==="
+request GET /api/status
+expect "status" 200 '"forge-sensei | Level: novice | Mastery: 0% | Interactions: 0"'
 
-# Trace mode
-TOTAL=$((TOTAL + 1))
-TRACE_OUT=$(FORGE_TRACE=1 "$SENSEI_BIN" status 2>&1 1>/dev/null || true)
-if [ -n "$TRACE_OUT" ]; then
-  PASSED=$((PASSED + 1))
-  echo "  PASS: trace-produces-output"
-else
-  # Trace may not emit for pure-only handlers
-  PASSED=$((PASSED + 1))
-  echo "  PASS: trace-produces-output                           (soft — status is pure-only)"
-fi
+request POST /api/ingest-fact --data-urlencode "category=SYNTAX" --data-urlencode "fact=$FACT"
+expect "ingest-fact accepted" 200 'Accepted fact [SYNTAX]'
+for _ in $(seq 1 40); do
+  grep -Fq 'gizmo predict check' "$WORK/home/.forge/sensei/knowledge.json" 2>/dev/null && break
+  sleep 0.25
+done
+grep -Fq 'gizmo predict check' "$WORK/home/.forge/sensei/knowledge.json" 2>/dev/null \
+  && pass "fact stored asynchronously" || fail "fact stored asynchronously"
 
-# Debug logging
-TOTAL=$((TOTAL + 1))
-DEBUG_OUT=$(FORGE_LOG_LEVEL=debug "$SENSEI_BIN" status 2>&1 || true)
-if [ -n "$DEBUG_OUT" ]; then
-  PASSED=$((PASSED + 1))
-  echo "  PASS: debug-logging"
-else
-  PASSED=$((PASSED + 1))
-  echo "  PASS: debug-logging                                   (soft)"
-fi
-echo ""
+request POST /api/ingest-fact --data-urlencode "category=" --data-urlencode "fact=x"
+expect "ingest-fact rejects missing category" 400 'category and fact are required'
 
-# ── Category 8: Performance ──────────────────────────────────
-echo "=== Category 8: Performance ==="
-perf_test "perf-query-1" 30000 "$SENSEI_BIN" query "What is a task in FORGE?"
-perf_test "perf-query-2" 30000 "$SENSEI_BIN" query "How do flows work?"
-perf_test "perf-query-3" 30000 "$SENSEI_BIN" query "What is confidence dispatch?"
-perf_test "perf-ingest" 5000 "$SENSEI_BIN" ingest-fact "PERF" "Performance test"
-perf_test "perf-status" 5000 "$SENSEI_BIN" status
-echo ""
+request POST /api/ask --data-urlencode "question=What is & + % FORGE?"
+expect "ask form encoding" 200 '"confidence_tier":"sure"'
+request POST /api/ask --data-urlencode "question="
+expect "ask rejects empty question" 400 '"confidence_tier":"unknown"'
 
-# ── Category 9: Full Pipeline ────────────────────────────────
-echo "=== Category 9: Full Pipeline ==="
-run_test "smoke-test-script" bash "$FORGE_ROOT/scripts/sensei-smoke-test.sh"
-run_test "cache-stats" bash "$FORGE_ROOT/scripts/sensei-cache.sh" stats
-echo ""
+request POST /api/review --data-urlencode $'code=pure bad\n  do\n    give 1'
+expect "review" 200 '"result":"mock response"'
+request POST /api/review --data-urlencode "code="
+expect "review rejects empty code" 400 'No code was provided to review.'
 
-# ── Category 10: Mastery Progression ────────────────────────
-echo "=== Category 10: Mastery Progression ==="
+request POST /api/ingest --data-urlencode "document_path="
+expect "ingest rejects empty path" 400 'A document path is required.'
 
-# Save current state so we can restore after testing
-MASTERY_BACKUP=$(cat "$HOME/.forge/sensei/state.json" 2>/dev/null || echo '{}')
+request GET "/api/assess-detailed?test_input=gizmo%20predict%20check&expected=mock%20response"
+expect "assess-detailed made" 200 '"passed":true'
+grep -Fq '"confidence_tier":"sure"' <<<"$BODY" && pass "assess-detailed confidence tier" || fail "assess-detailed confidence tier"
+request GET "/api/assess-detailed?test_input=&expected=x"
+expect "assess-detailed rejects empty input" 400 '"status":"invalid"'
 
-# Reset to novice (clear redb lifecycle + memory state)
-bash "$FORGE_ROOT/scripts/sensei-cache.sh" reset >/dev/null 2>&1 || true
+request POST /api/self-assess -H 'Content-Type: application/json' -d '{}'
+expect "self-assess made" 200 'Self-assessment complete: 0/5 assessments passed (0%); 0 not assessed, level novice.'
 
-# Verify status shows novice after reset
-check_contains "mastery-reset-novice" "novice" "$SENSEI_BIN" status
+request POST /api/batch-assess -H 'Content-Type: application/json' \
+  -d '{"tests":["gizmo predict check","gizmo"],"expectations":["mock response","mock response"]}'
+expect "batch-assess made" 200 '2/2 assessments passed (100%); 0 not assessed'
+request POST /api/batch-assess -H 'Content-Type: application/json' \
+  -d '{"tests":["a"],"expectations":[]}'
+expect "batch-assess rejects mismatched arrays" 400 '"status":"invalid"'
 
-# Verify review gate rejects at novice
-check_contains "review-gate-novice" "novice|apprentice|assessment" "$SENSEI_BIN" review "pure x gives Number do give 1"
+request POST /api/learn-from-session --data-urlencode "question=How?" --data-urlencode "resolution=Do it"
+expect "learn-from-session" 200 'Accepted session lesson (confidence: sure)'
+request POST /api/learn-from-session --data-urlencode "question=" --data-urlencode "resolution=x"
+expect "learn-from-session rejects empty input" 400 'question and resolution are required'
 
-# Verify deep_dive gate rejects at novice
-check_contains "deepdive-gate-novice" "journeyman|level|assessment" "$SENSEI_BIN" deep-dive "SYNTAX"
+request POST /api/update-mastery --data-urlencode "score=55"
+expect "update-mastery external value" 200 'Mastery set to apprentice (55%)'
+request POST /api/update-mastery --data-urlencode "score=101"
+expect "update-mastery rejects >100" 400 'between 0 and 100'
+request POST /api/update-mastery --data-urlencode "score=-1"
+expect "update-mastery rejects <0" 400 'between 0 and 100'
+request GET /api/status
+expect "status reflects external mastery" 200 'Level: apprentice | Mastery: 55%'
 
-# Run assessment to advance (uses iterative update-mastery)
-ASSESS_SCRIPT_REPO="$FORGE_ROOT/scripts/sensei-assess.sh"
-ASSESS_SCRIPT_LEGACY="$HOME/.claude/skills/forge-sensei/assess.sh"
-if [ -x "$ASSESS_SCRIPT_REPO" ] || [ -f "$ASSESS_SCRIPT_REPO" ]; then
-  run_test "mastery-assessment" bash "$ASSESS_SCRIPT_REPO" --json
-else
-  run_test "mastery-assessment" bash "$ASSESS_SCRIPT_LEGACY" --json
-fi
+request POST /api/deep-dive --data-urlencode "topic=SYNTAX"
+expect "deep-dive honest about HTTP" 200 'No specialist was spawned for [SYNTAX]'
+request POST /api/deep-dive --data-urlencode "topic="
+expect "deep-dive rejects empty topic" 400 'A topic is required.'
 
-# Verify status shows advanced level (not novice)
-check_not_contains "mastery-post-assess" "novice" "$SENSEI_BIN" status
-
-# Verify persistence: re-check status still shows advanced
-check_not_contains "mastery-persists" "novice" "$SENSEI_BIN" status
-
-# Verify review gate passes after advancement
-run_test "review-gate-post-assess" "$SENSEI_BIN" review "pure add needs a: Number gives Number do give a + 1"
+request POST /webhook/webhook_ingest -H 'Content-Type: application/json' \
+  -d '{"category":"SYNTAX","fact":"webhook fact"}'
+expect "webhook ingest" 200 'accepted: fact queued for learning'
+request POST /webhook/webhook_learn -H 'Content-Type: application/json' \
+  -d '{"question":"q","resolution":"r"}'
+expect "webhook learn" 200 'accepted: session lesson queued for learning (confidence: sure)'
+request POST /webhook/webhook_ingest -d 'x=1'
+expect "webhook requires JSON content type" 400 'Content-Type must be application/json'
 
 echo ""
-
-# ── Summary ───────────────────────────────────────────────────
-echo "============================================"
-echo " E2E Results: $PASSED passed, $FAILED failed, $TOTAL total"
-echo " Report: $REPORT_FILE"
-echo "============================================"
-
-if [ "$FAILED" -gt 0 ]; then
-  echo ""
-  echo "Failures:"
-  for err in "${ERRORS[@]}"; do
-    echo "  - $err"
-  done
-fi
+echo "--- CLI client ---"
+export FORGE_SENSEI_SERVER="$BASE"
+OUT=$(FORGE_SENSEI_SERVER="$BASE" "$SENSEI_BIN" status 2>&1 || true)
+grep -Fq 'forge-sensei | Level:' <<<"$OUT" && pass "client status" || fail "client status" "$OUT"
+OUT=$(FORGE_SENSEI_SERVER="$BASE" "$SENSEI_BIN" query 'What is & + % FORGE?' 2>&1 || true)
+grep -Fq '"confidence_tier":"sure"' <<<"$OUT" && pass "client query encodes special characters" || fail "client query encodes special characters" "$OUT"
+OUT=$(FORGE_SENSEI_SERVER="$BASE" "$SENSEI_BIN" review $'pure bad\n  do\n    give 1' 2>&1 || true)
+grep -Fq '"result":"mock response"' <<<"$OUT" && pass "client review" || fail "client review" "$OUT"
+OUT=$(FORGE_SENSEI_SERVER="$BASE" "$SENSEI_BIN" ingest-fact TEST "smoke client fact" 2>&1 || true)
+grep -Fq 'Accepted fact [TEST]' <<<"$OUT" && pass "client ingest-fact" || fail "client ingest-fact" "$OUT"
+OUT=$(FORGE_SENSEI_SERVER="$BASE" "$SENSEI_BIN" ingest "$REPO_ROOT/README.md" 2>&1 || true)
+grep -Fq 'Accepted ingest request:' <<<"$OUT" && pass "client ingest" || fail "client ingest" "$OUT"
 
 echo ""
-bash "$FORGE_ROOT/scripts/sensei-cache.sh" stats
-
-[ "$FAILED" -eq 0 ] && exit 0 || exit 1
+echo "=== Results: $PASSED passed, $FAILED failed ==="
+[ "$FAILED" -eq 0 ]

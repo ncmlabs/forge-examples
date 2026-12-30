@@ -1,0 +1,86 @@
+#! boundary: server
+
+# Logic coverage for forge-sensei's mastery math, confidence tiers,
+# unavailable assessments, and summary aggregation. Run with the mock provider:
+#   FORGE_MOCK=1 FORGE_CONFIG=forge-sensei/server/forge.config.toml \
+#     forge run --manifest forge-sensei/test/forge.project.toml
+
+fn main
+  check_mastery()
+  check_summaries()
+  check_judgement()
+  check_assessment()
+  check_answers()
+  say "sensei logic ok"
+
+task check_mastery
+  gives Unit
+  do
+    say "score 1/2: {compute_mastery_score(1, 2)} score 0/0: {compute_mastery_score(0, 0)}"
+    say "levels: {determine_level(0)}/{determine_level(39)}/{determine_level(40)}/{determine_level(70)}/{determine_level(90)}"
+
+task check_summaries
+  gives Unit
+  do
+    ok_passed = AssessmentResult(passed: true, prediction: "p1", expected: "e1", gap_topic: "t1", status: "ok", confidence_tier: "sure")
+    ok_failed = AssessmentResult(passed: false, prediction: "p2", expected: "e2", gap_topic: "t2", status: "ok", confidence_tier: "sure")
+    ok_unsure = AssessmentResult(passed: true, prediction: "p3", expected: "e3", gap_topic: "t3", status: "ok", confidence_tier: "unsure")
+    unavailable = AssessmentResult(passed: false, prediction: "", expected: "e4", gap_topic: "t4", status: "unavailable", confidence_tier: "unknown")
+    mixed = summarize_assessments([ok_passed, ok_failed, unavailable], ["t1", "t2", "t3"])
+    say "mixed: status={mixed.result.status} passed={mixed.passed} assessed={mixed.assessed} score={mixed.score} tier={mixed.result.confidence_tier} gaps=[{mixed.result.gap_topic}] text={mixed.result.prediction}"
+    unsure = summarize_assessments([ok_passed, ok_unsure], ["u1", "u2"])
+    say "unsure: status={unsure.result.status} passed={unsure.passed} assessed={unsure.assessed} score={unsure.score} ok={unsure.result.passed} tier={unsure.result.confidence_tier}"
+    none = summarize_assessments([unavailable, unavailable], ["a", "b"])
+    say "none: status={none.result.status} passed={none.passed} assessed={none.assessed} score={none.score} tier={none.result.confidence_tier} text={none.result.prediction}"
+    invalid = summarize_assessments([ok_passed], [])
+    say "invalid: status={invalid.result.status} assessed={invalid.assessed}"
+
+task check_judgement
+  gives Unit
+  do
+    sure = reason "predict"
+    sure_tier = confidence_tier(sure)
+    sure_result = judge_prediction(sure, "mock response", "GENERAL")
+    say "sure: tier={sure_tier} status={sure_result.status} passed={sure_result.passed} result_tier={sure_result.confidence_tier} pred={sure_result.prediction}"
+    pending = pending_prediction()
+    pending_tier = confidence_tier(pending)
+    pending_result = judge_prediction(pending, "mock response", "GENERAL")
+    say "unsure: tier={pending_tier} status={pending_result.status} passed={pending_result.passed} result_tier={pending_result.confidence_tier} pred={pending_result.prediction}"
+    failed = command ["sh", "-c", "echo bad >&2; exit 1"]
+    if failed.success
+      say "unexpected command success"
+    else
+      failed_tier = confidence_tier(failed.stdout)
+      failed_result = judge_prediction(failed.stdout, "mock response", "GENERAL")
+      say "unknown: tier={failed_tier} status={failed_result.status} passed={failed_result.passed} result_tier={failed_result.confidence_tier}"
+    invalid = judge_prediction(sure, "", "GENERAL")
+    say "empty expected: status={invalid.status} tier={invalid.confidence_tier}"
+
+task pending_prediction
+  gives Text
+  do
+    handle = command "echo mock response; sleep 5" background true timeout 10s
+    command "sleep 0.2"
+    output = command.output(handle)
+    command.cancel(handle)
+    when output.sure -> give output.stdout
+    when output.unsure -> give output.stdout
+    else -> give output.stdout
+
+task check_assessment
+  gives Unit
+  do
+    no_context = run_assessment("task greet", "parse_ok")
+    say "assessment no context: status={no_context.status} tier={no_context.confidence_tier} passed={no_context.passed}"
+    invalid = run_assessment("", "parse_ok")
+    say "assessment empty input: status={invalid.status} tier={invalid.confidence_tier}"
+
+task check_answers
+  gives Unit
+  do
+    empty = answer_forge_question("", "some context")
+    say "answer empty: tier={empty.confidence_tier} sources={empty.sources_used} text={empty.answer}"
+    with_context = answer_forge_question("What is FORGE?", "some context")
+    say "answer context: tier={with_context.confidence_tier} sources={with_context.sources_used} text={with_context.answer}"
+    without_context = answer_forge_question("What is FORGE?", "")
+    say "answer no context: tier={without_context.confidence_tier} sources={without_context.sources_used}"

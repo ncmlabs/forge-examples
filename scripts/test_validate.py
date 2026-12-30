@@ -198,22 +198,6 @@ class ValidatorSelfTests(unittest.TestCase):
         self.assertIn("wiki/unlisted.forge", output)
         self.assertIn("unlisted .forge file", output)
 
-    def test_broken_case_that_passes(self):
-        case = {
-            "name": "wiki broken check",
-            "paths": ["wiki/broken.forge"],
-            "check": "ok",
-            "broken": "uses a removed language feature",
-        }
-        write_manifest(self.root, [case])
-        self.make_file("wiki/broken.forge")
-        fake = write_fake_forge(self.root, {"default": CHECK_OK})
-        code, output = run_validator(self.root, fake)
-        self.assertEqual(code, 1)
-        self.assertIn("FAIL  wiki broken check", output)
-        self.assertIn("broken case passed check", output)
-        self.assertIn("remove the broken mark", output)
-
     def test_unexpected_warning_in_mock_case(self):
         case = {
             "name": "warned_mock",
@@ -269,7 +253,7 @@ class ValidatorSelfTests(unittest.TestCase):
         code, output = run_validator(self.root, fake)
         self.assertEqual(code, 0)
         self.assertIn("PASS  mock_ok", output)
-        self.assertIn("1 passed, 0 broken, 0 skipped, 0 failed, 1 total", output)
+        self.assertIn("1 passed, 0 skipped, 0 failed, 1 total", output)
 
     def test_relative_forge_path_works_for_mock_runs(self):
         case = {

@@ -1,54 +1,45 @@
 #!/usr/bin/env bash
-# build-sensei.sh — Build the forge-sensei agent as a standalone binary
+# build-sensei.sh — Build the forge-sensei server and CLI binaries
+# Usage: FORGE=/path/to/forge bash forge-sensei/scripts/build-sensei.sh
 set -euo pipefail
 
-FORGE_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-SENSEI_ROOT="$FORGE_ROOT/workflows/forge-sensei"
-SENSEI_CLIENT_SOURCE="$SENSEI_ROOT/client"
-SENSEI_SERVER_SOURCE="$SENSEI_ROOT/server"
-SENSEI_BIN="$FORGE_ROOT/bin/forge-sensei"
-SENSEI_SERVER_BIN="$FORGE_ROOT/bin/forge-sensei-server"
-HASH_FILE="$FORGE_ROOT/bin/.sensei-build-hash"
+SENSEI_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+FORGE="${FORGE:-forge}"
+SENSEI_BIN="$SENSEI_ROOT/bin/forge-sensei"
+SENSEI_SERVER_BIN="$SENSEI_ROOT/bin/forge-sensei-server"
+HASH_FILE="$SENSEI_ROOT/bin/.sensei-build-hash"
 
-# ── Prerequisites ─────────────────────────────────────────────
-if ! command -v cargo &>/dev/null; then
-  echo "Error: cargo not found. Install Rust: https://rustup.rs"
+if ! command -v "$FORGE" &>/dev/null; then
+  echo "Error: forge binary not found: $FORGE"
+  echo "Set FORGE to the forge executable or add forge to PATH."
   exit 1
 fi
 
+if command -v sha256sum &>/dev/null; then
+  HASH_TOOL=(sha256sum)
+else
+  HASH_TOOL=(shasum -a 256)
+fi
+
 # ── Skip-if-unchanged ────────────────────────────────────────
-CURRENT_HASH=$(find "$SENSEI_ROOT" \( -name '*.forge' -o -name '*.toml' \) -type f | sort | xargs cat | shasum -a 256 | cut -d' ' -f1)
+CURRENT_HASH=$(find "$SENSEI_ROOT" -path "$SENSEI_ROOT/bin" -prune -o \
+  \( -name '*.forge' -o -name '*.toml' \) -type f -print | sort | xargs cat | \
+  "${HASH_TOOL[@]}" | cut -d' ' -f1)
 if [ -f "$HASH_FILE" ] && [ -x "$SENSEI_BIN" ] && [ -x "$SENSEI_SERVER_BIN" ]; then
-  CACHED_HASH=$(cat "$HASH_FILE")
-  if [ "$CURRENT_HASH" = "$CACHED_HASH" ]; then
-    echo "Binary up to date (source unchanged)."
+  if [ "$CURRENT_HASH" = "$(cat "$HASH_FILE")" ]; then
+    echo "Binaries up to date (source unchanged)."
     exit 0
   fi
 fi
 
 # ── Build ─────────────────────────────────────────────────────
-mkdir -p "$FORGE_ROOT/bin"
-echo "Building forge-sensei..."
+mkdir -p "$SENSEI_ROOT/bin"
+echo "Building forge-sensei server and client with $FORGE..."
 START=$SECONDS
 
-cargo run --manifest-path "$FORGE_ROOT/Cargo.toml" -- build \
-  "$SENSEI_SERVER_SOURCE" \
-  -o "$SENSEI_SERVER_BIN"
-
-cargo run --manifest-path "$FORGE_ROOT/Cargo.toml" -- build \
-  "$SENSEI_CLIENT_SOURCE" \
-  -o "$SENSEI_BIN"
+"$FORGE" build "$SENSEI_ROOT/server" -o "$SENSEI_SERVER_BIN"
+"$FORGE" build "$SENSEI_ROOT/client" -o "$SENSEI_BIN"
 
 ELAPSED=$((SECONDS - START))
 echo "$CURRENT_HASH" > "$HASH_FILE"
-
-# ── Smoke test ────────────────────────────────────────────────
-if "$SENSEI_BIN" --help &>/dev/null; then
-  echo ""
-  echo "Binaries ready: bin/forge-sensei, bin/forge-sensei-server (${ELAPSED}s)"
-  echo "Run: bin/forge-sensei --help"
-else
-  echo ""
-  echo "Binaries ready: bin/forge-sensei, bin/forge-sensei-server (${ELAPSED}s)"
-  echo "Note: CLI help smoke test returned non-zero"
-fi
+echo "Binaries ready: $SENSEI_BIN, $SENSEI_SERVER_BIN (${ELAPSED}s)"
