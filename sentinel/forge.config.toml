@@ -1,21 +1,28 @@
 # FORGE Sentinel — configuration
-# Start: forge serve examples/sentinel/server.forge -s examples/sentinel/shared.forge --watch
+# Start (from the repository root):
+#   forge serve sentinel/server.forge -s sentinel/shared.forge
+# The mock provider works without credentials. For real assessments, set the
+# default to sentinel-provider, uncomment its block, and export ANTHROPIC_API_KEY.
 
 [llm]
-default = "sentinel-provider"
+default = "mock"
 
-[providers.sentinel-provider]
-type = "anthropic"
-model = "claude-sonnet-4-20250514"
-timeout_secs = 60
+[providers.mock]
+type = "mock"
+model = "mock-model"
+
+# [providers.sentinel-provider]
+# type = "anthropic"
+# model = "claude-sonnet-5-6"
+# api_key = "${ANTHROPIC_API_KEY}"
+# timeout_secs = 60
 
 [server]
 host = "127.0.0.1"
 port = 3001
 
-[server.static]
-root = "sentinel/static"
-prefix = "/static"
+[storage]
+root = ".forge-data"
 
 [skills]
 skill_dirs = ["sentinel/skills"]

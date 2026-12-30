@@ -1,202 +1,252 @@
 #! boundary: server
 
 # ================================================================
-# FORGE Sentinel — AI-Powered Repo Health Dashboard
+# FORGE Sentinel — Typed Repository Health Server
 # ================================================================
-# The killer app: FORGE monitors FORGE. Demonstrates all 17
-# language primitives including exec, skill bridge, and >>
-# composition.
+# Monitors a git repository and returns typed JSON. Health is
+# normalized before publication: an unreadable measurement is
+# reported as unavailable, never as a zero, and a label without
+# reliable model confidence is reported as unknown.
 #
-# Start: forge serve examples/sentinel/server.forge \
-#          -s examples/sentinel/shared.forge --watch
+# Start (from the repository root):
+#   forge serve sentinel/server.forge -s sentinel/shared.forge
 # ================================================================
 
 use
+  env.get
   llm.reason
   llm.classify
   data.store
   data.get
-  data.list
 
-# ── Pure HTML Helpers ────────────────────────────────────────────
+# ── Pure Normalization and Formatting Helpers ────────────────────
+
+pure health_label
+  needs raw: Text
+  gives Text
+  do
+    if raw == "healthy" or raw == "degraded" or raw == "critical"
+      give raw
+    give "unknown"
+
+pure health_confidence
+  needs label: Text, tier: Text
+  gives Text
+  do
+    if label == "unknown"
+      give "unknown"
+    give tier
+
+pure stored_health_record
+  needs label_raw: Text, confidence_raw: Text
+  gives Health
+  do
+    label = health_label(label_raw)
+    if label == "unknown"
+      give Health(label: "unknown", confidence: "unknown")
+    if confidence_raw == "sure" or confidence_raw == "unsure"
+      give Health(label: label, confidence: confidence_raw)
+    give Health(label: label, confidence: "unknown")
+
+pure stored_insight
+  needs text: Text, confidence_raw: Text
+  gives Insight
+  do
+    if text == ""
+      give Insight(text: "", confidence: "unknown", available: false)
+    confidence = "unknown"
+    if confidence_raw == "sure" or confidence_raw == "unsure"
+      confidence = confidence_raw
+    give Insight(text: text, confidence: confidence, available: true)
+
+pure metric_text
+  needs metric: Metric
+  gives Text
+  do
+    if metric.available
+      give metric.value
+    give "unavailable"
+
+pure sample_text
+  needs sample: TextSample
+  gives Text
+  do
+    if sample.available
+      give sample.text
+    give "unavailable"
+
+pure commit_text
+  needs listing: RecentCommits
+  gives Text
+  do
+    if not listing.available
+      give "unavailable"
+    lines = []
+    for commit in listing.commits
+      lines = lines + ["- {commit.hash} {commit.message} ({commit.author}, {commit.age})"]
+    if lines.len() == 0
+      give "no commits"
+    give lines.join("\n")
+
+pure count_lines
+  needs raw: Text
+  gives Text
+  do
+    count = 0
+    for line in raw.split("\n")
+      if line.trim() != ""
+        count = count + 1
+    give "{count}"
+
+pure git_signals
+  needs commits: RecentCommits, velocity: Metric, branches: Metric
+  gives Text
+  do
+    give "Recent commits:\n{commit_text(commits)}\n\nCommits (last 7 days): {metric_text(velocity)}\n\nUnmerged branches: {metric_text(branches)}"
+
+pure metrics_signals
+  needs churn: TextSample, size: Metric, build: TextSample
+  gives Text
+  do
+    give "Churn (HEAD~10):\n{sample_text(churn)}\n\nCodebase size (lines): {metric_text(size)}\n\nBuild status: {sample_text(build)}"
+
+pure format_signals
+  needs commits: RecentCommits, velocity: Metric, churn: TextSample, branches: Metric, size: Metric, build: TextSample
+  gives Text
+  do
+    give "{git_signals(commits, velocity, branches)}\n\n{metrics_signals(churn, size, build)}"
+
+# ── Repository Settings ──────────────────────────────────────────
 #
-# All rendering is deterministic — no LLM calls allowed.
-# Demonstrates: pure, boundary: server
+# Every repository-specific assumption lives here. Override it with
+# SENTINEL_BASE_BRANCH, SENTINEL_SOURCE_DIR, SENTINEL_SOURCE_PATTERN,
+# or SENTINEL_CHECK_COMMAND when monitoring another repository.
 
-pure sentinel_head
-  needs title: Text
-  gives Html
+task repo_settings
+  gives RepoSettings
   do
-    give "<head><meta charset=\"UTF-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\"><title>{title}</title><link rel=\"icon\" href=\"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>S</text></svg>\"><link href=\"https://cdn.jsdelivr.net/npm/daisyui@4.12.14/dist/full.min.css\" rel=\"stylesheet\" type=\"text/css\" /><script src=\"https://cdn.tailwindcss.com\"></script><link rel=\"stylesheet\" href=\"/static/css/style.css\"></head>"
+    base_branch = env.get("SENTINEL_BASE_BRANCH", "development")
+    source_dir = env.get("SENTINEL_SOURCE_DIR", "src")
+    source_pattern = env.get("SENTINEL_SOURCE_PATTERN", "*.rs")
+    check_command = env.get("SENTINEL_CHECK_COMMAND", "cargo check")
+    give RepoSettings(base_branch: base_branch, source_dir: source_dir, source_pattern: source_pattern, check_command: check_command)
 
-pure nav_bar
-  needs active: Text
-  gives Html
-  do
-    dash_cls = "btn btn-sm btn-ghost"
-    insights_cls = "btn btn-sm btn-ghost"
-    api_cls = "btn btn-sm btn-ghost"
-    obs_cls = "btn btn-sm btn-ghost"
-    topo_cls = "btn btn-sm btn-ghost"
-    costs_cls = "btn btn-sm btn-ghost"
-    if active == "dashboard"
-      dash_cls = "btn btn-sm btn-primary"
-    if active == "insights"
-      insights_cls = "btn btn-sm btn-primary"
-    if active == "api"
-      api_cls = "btn btn-sm btn-primary"
-    if active == "observer"
-      obs_cls = "btn btn-sm btn-primary"
-    if active == "topology"
-      topo_cls = "btn btn-sm btn-primary"
-    if active == "costs"
-      costs_cls = "btn btn-sm btn-primary"
-    give "<nav class=\"navbar bg-base-200 shadow-sm sticky top-0 z-50\"><div class=\"container mx-auto\"><a href=\"/dashboard\" class=\"btn btn-ghost text-xl font-bold\">SENTINEL</a><div class=\"flex gap-2\"><a href=\"/dashboard\" class=\"{!dash_cls}\">Dashboard</a><a href=\"/insights\" class=\"{!insights_cls}\">Insights</a><a href=\"/observer\" class=\"{!obs_cls}\">Observer</a><a href=\"/topology\" class=\"{!topo_cls}\">Topology</a><a href=\"/costs\" class=\"{!costs_cls}\">Costs</a><a href=\"/api_health\" class=\"{!api_cls}\">API</a></div><div class=\"flex-none\"><button onclick=\"toggleTheme()\" class=\"btn btn-sm btn-circle btn-ghost theme-toggle\"></button></div></div></nav>"
+# ── Confidence Helpers ───────────────────────────────────────────
 
-pure page_layout
-  needs title: Text, nav: Html, body: Html
-  gives Html
+task confidence_tier
+  needs value: Text
+  gives Text
   do
-    head = sentinel_head(title)
-    give "<!DOCTYPE html><html data-theme=\"light\">{!head}<body class=\"min-h-screen bg-base-100\">{!nav}<main>{!body}</main><footer class=\"footer footer-center p-4 bg-base-200 text-base-content mt-12\"><p>Built with FORGE — the language for trustworthy AI agent systems</p></footer><script src=\"/static/js/app.js\"></script></body></html>"
+    when value.sure -> give "sure"
+    when value.unsure -> give "unsure"
+    else -> give "unknown"
 
-pure health_badge
-  needs score: Text, confidence: Text
-  gives Html
+task health_record
+  needs value: Text
+  gives Health
   do
-    badge_cls = "badge badge-lg font-bold"
-    if score == "healthy"
-      badge_cls = "badge badge-lg font-bold health-healthy"
-    if score == "degraded"
-      badge_cls = "badge badge-lg font-bold health-degraded"
-    if score == "critical"
-      badge_cls = "badge badge-lg font-bold health-critical"
-    give "<span id=\"health-badge\" class=\"{badge_cls}\">{score}</span><span class=\"text-sm opacity-60 ml-2\">({confidence})</span>"
-
-pure metric_card
-  needs title: Text, value: Text, detail: Text
-  gives Html
-  do
-    give "<div class=\"card bg-base-100 shadow-md metric-card\"><div class=\"card-body p-4\"><h3 class=\"text-sm font-semibold opacity-60 uppercase tracking-wider\">{title}</h3><p class=\"text-2xl font-bold mt-1\">{value}</p><p class=\"text-sm opacity-70 mt-1\">{detail}</p></div></div>"
-
-pure commit_row
-  needs hash: Text, message: Text, author: Text, age: Text
-  gives Html
-  do
-    give "<tr class=\"commit-row\"><td class=\"commit-hash px-3 py-2\">{hash}</td><td class=\"px-3 py-2\">{message}</td><td class=\"px-3 py-2 opacity-70\">{author}</td><td class=\"px-3 py-2 opacity-50 text-sm\">{age}</td></tr>"
-
-pure insight_card
-  needs title: Text, body: Text, confidence: Text
-  gives Html
-  do
-    badge_cls = "badge badge-sm"
-    if confidence == "high"
-      badge_cls = "badge badge-sm badge-success"
-    if confidence == "medium"
-      badge_cls = "badge badge-sm badge-warning"
-    if confidence == "low"
-      badge_cls = "badge badge-sm badge-error"
-    give "<div class=\"card bg-base-100 shadow-sm insight-card mb-4\"><div class=\"card-body p-4\"><div class=\"flex justify-between items-center mb-2\"><h3 class=\"font-bold\">{title}</h3><span class=\"{badge_cls}\">{confidence}</span></div><p class=\"text-sm opacity-80\">{body}</p></div></div>"
+    label = health_label(value)
+    when value.sure -> give Health(label: label, confidence: health_confidence(label, "sure"))
+    when value.unsure -> give Health(label: label, confidence: health_confidence(label, "unsure"))
+    else -> give Health(label: "unknown", confidence: "unknown")
 
 # ── Exec Data Gathering Tasks ────────────────────────────────────
 #
-# Every data point is gathered via exec — CLI shell execution.
-# Returns uncertain<Text> with confidence from exit code.
-# Demonstrates: exec, when/sure/unsure
+# Each task distinguishes a real zero from a failed command through
+# the Metric/TextSample availability flag.
 
 task get_recent_commits
-  gives Text
+  gives RecentCommits
   do
-    result = exec "git log --oneline -10"
-    when result.sure -> give result
-    when result.unsure -> give "Partial data:\n{result}"
-    else -> give "Could not retrieve commits"
+    result = command ["git", "log", "-n", "10", "--format=%h%x09%s%x09%an%x09%ar"]
+    if result.success
+      raw = result.stdout
+      if raw == ""
+        give RecentCommits(commits: [], available: true, status: "ok")
+      commits = []
+      for line in raw.split("\n")
+        parts = line.split("\t")
+        commits = commits + [Commit(hash: parts[0], message: parts[1], author: parts[2], age: parts[3])]
+      give RecentCommits(commits: commits, available: true, status: "ok")
+    give RecentCommits(commits: [], available: false, status: "unavailable")
 
 task get_commit_velocity
-  gives Text
+  gives Metric
   do
-    result = exec "git log --since=7.days --oneline | wc -l | tr -d ' '"
-    when result.sure -> give result
-    when result.unsure -> give result
-    else -> give "0"
-
-task get_code_churn
-  gives Text
-  do
-    result = exec "git diff --stat HEAD~10"
-    when result.sure -> give result
-    when result.unsure -> give "Partial diff:\n{result}"
-    else -> give "No diff data available"
+    result = command ["git", "rev-list", "--count", "--since=7.days", "HEAD"]
+    when result.sure -> give Metric(value: result.stdout.trim(), available: true)
+    else -> give Metric(value: "", available: false)
 
 task get_branch_hygiene
-  gives Text
+  gives Metric
   do
-    result = exec "git branch --no-merged development | wc -l | tr -d ' '"
-    when result.sure -> give result
-    when result.unsure -> give result
-    else -> give "0"
+    settings = repo_settings()
+    base_branch = settings.base_branch
+    result = command ["git", "branch", "--no-merged", base_branch]
+    when result.sure -> give Metric(value: count_lines(result.stdout), available: true)
+    else -> give Metric(value: "", available: false)
 
 task get_codebase_size
-  gives Text
+  gives Metric
   do
-    result = exec "find src -name *.rs | xargs wc -l | tail -1 | tr -dc 0-9"
-    when result.sure -> give result
-    when result.unsure -> give result
-    else -> give "0"
+    settings = repo_settings()
+    source_dir = settings.source_dir
+    source_pattern = settings.source_pattern
+    script = "test -d \"$1\" || exit 1\nfind \"$1\" -type f -name \"$2\" -print0 | xargs -0 -r cat | wc -l | tr -cd '0-9'"
+    result = command ["sh", "-c", script, "sh", source_dir, source_pattern]
+    when result.sure -> give Metric(value: result.stdout.trim(), available: true)
+    else -> give Metric(value: "", available: false)
+
+task get_code_churn
+  gives TextSample
+  do
+    result = command ["git", "diff", "--stat", "HEAD~10"]
+    when result.sure -> give TextSample(text: result.stdout, available: true)
+    else -> give TextSample(text: "", available: false)
 
 task get_build_status
-  gives Text
+  gives TextSample
   do
-    result = exec "cargo check"
-    when result.sure -> give "passing"
-    when result.unsure -> give "warnings"
-    else -> give "failing"
+    settings = repo_settings()
+    check_cmd = settings.check_command
+    result = command check_cmd timeout 120s
+    if result.success
+      give TextSample(text: "passing", available: true)
+    else
+      if result.exit_code == 127
+        give TextSample(text: "", available: false)
+      give TextSample(text: "failing", available: true)
 
 # ── Composition Analysis Tasks ───────────────────────────────────
 #
-# exec >> reason — pipe CLI output directly into LLM reasoning.
-# The _pipe variable carries the previous stage's output.
-# Demonstrates: >>, reason, classify
+# exec >> reason pipes CLI output into LLM reasoning; the command
+# result is confidence-gated before it is piped.
 
 task analyze_velocity
   gives Text
   do
-    analysis = exec "git log --since=7.days --oneline" >> reason "Analyze this commit velocity data. How active is development? Rate as high/medium/low and explain briefly:\n{_pipe}"
-    when analysis.sure -> give analysis
-    when analysis.unsure -> give "Uncertain analysis: {analysis}"
-    else -> give "Could not analyze velocity"
+    raw = exec "git log --since=7.days --oneline"
+    when raw.sure -> give raw >> reason "Analyze this commit velocity data. How active is development? Rate as high/medium/low and explain briefly:\n{_pipe}"
+    when raw.unsure -> give raw >> reason "Analyze this commit velocity data. How active is development? Rate as high/medium/low and explain briefly:\n{_pipe}"
+    else -> give "Could not analyze velocity: {raw}"
 
 task analyze_churn
   gives Text
   do
-    analysis = exec "git diff --stat HEAD~10" >> reason "Analyze this code churn from git diff stat. Identify the hottest files and potential risk areas. Be concise:\n{_pipe}"
-    when analysis.sure -> give analysis
-    when analysis.unsure -> give "Uncertain analysis: {analysis}"
-    else -> give "Could not analyze churn"
+    raw = exec "git diff --stat HEAD~10"
+    when raw.sure -> give raw >> reason "Analyze this code churn from git diff stat. Identify the hottest files and potential risk areas. Be concise:\n{_pipe}"
+    when raw.unsure -> give raw >> reason "Analyze this code churn from git diff stat. Identify the hottest files and potential risk areas. Be concise:\n{_pipe}"
+    else -> give "Could not analyze churn: {raw}"
 
 task analyze_branches
   gives Text
   do
-    analysis = exec "git branch -a" >> reason "Analyze branch hygiene. How many branches exist? Any stale ones? Rate as clean/moderate/messy:\n{_pipe}"
-    when analysis.sure -> give analysis
-    when analysis.unsure -> give "Uncertain analysis: {analysis}"
-    else -> give "Could not analyze branches"
-
-task classify_health
-  needs signals: Text
-  gives Text
-  do
-    health = classify signals into ["healthy", "degraded", "critical"]
-    when health.sure -> give health
-    when health.unsure -> give "degraded"
-    else -> give "degraded"
+    raw = exec "git branch -a"
+    when raw.sure -> give raw >> reason "Analyze branch hygiene. How many branches exist? Any stale ones? Rate as clean/moderate/messy:\n{_pipe}"
+    when raw.unsure -> give raw >> reason "Analyze branch hygiene. How many branches exist? Any stale ones? Rate as clean/moderate/messy:\n{_pipe}"
+    else -> give "Could not analyze branches: {raw}"
 
 # ── Skill-Based Deep Analysis ────────────────────────────────────
-#
-# Agentic multi-step analysis via the skill bridge.
-# The LLM reads SKILL.md instructions, calls bash_exec tools
-# in a loop, then synthesizes a structured report.
-# Demonstrates: skill
 
 task deep_analysis
   gives Text
@@ -208,25 +258,25 @@ task deep_analysis
 
 # ── Health Scoring Pool ──────────────────────────────────────────
 #
-# Three independent assessors vote on repo health.
-# Majority consensus determines the final score.
-# Demonstrates: pool, majority strategy, fallback
+# Three independent assessors vote on repo health. A low-confidence
+# assessment becomes "unknown" instead of defaulting to "healthy".
 
 task health_assessor
   needs signals: Text
   gives Text
   do
     assessment = reason "You are a repository health assessor. Evaluate these signals and respond with EXACTLY one word: healthy, degraded, or critical. Do not add any explanation.\n\nSignals:\n{signals}"
+    when assessment.unreliable -> give "unknown"
     label = classify assessment into ["healthy", "degraded", "critical"]
     when label.sure -> give label
-    when label.unsure -> give "degraded"
-    else -> give "healthy"
+    when label.unsure -> give label
+    else -> give "unknown"
 
 task health_fallback
   needs signals: Text
   gives Text
   do
-    give "healthy"
+    give "unknown"
 
 pool health_panel
   workers: health_assessor * 3
@@ -234,25 +284,55 @@ pool health_panel
   timeout: 30s
   fallback: health_fallback
 
+task classify_health
+  needs signals: Text
+  gives Text
+  do
+    health = classify signals into ["healthy", "degraded", "critical"]
+    when health.sure -> give health_label(health)
+    when health.unsure -> give health_label(health)
+    else -> give "unknown"
+
+# ── Stored Result Readers ────────────────────────────────────────
+
+task stored_health
+  gives Health
+  do
+    label_raw = data.get("health:label")
+    confidence_raw = data.get("health:confidence")
+    give stored_health_record(label_raw, confidence_raw)
+
+task latest_insight
+  gives Insight
+  do
+    text_raw = data.get("insight:latest")
+    confidence_raw = data.get("insight:confidence")
+    give stored_insight(text_raw, confidence_raw)
+
+task latest_analysis
+  gives Insight
+  do
+    text_raw = data.get("analysis:latest")
+    confidence_raw = data.get("analysis:confidence")
+    give stored_insight(text_raw, confidence_raw)
+
 # ── Agents ───────────────────────────────────────────────────────
 #
 # git_inspector: persistent scanner with memory across scans.
 # analyst: event-driven, subscribes to ScanComplete.
-# Demonstrates: agent, memory persistent, subscribe, emit, lifecycle
 
 agent git_inspector
   lifecycle: RepoHealth
   memory persistent
     scan_count: Number
     last_health: Text
-    last_scan_time: Text
     commit_velocity: Text
 
   on start
     say "Sentinel git_inspector ready."
     memory.scan_count = 0
-    memory.last_health = "healthy"
-    memory.last_scan_time = "never"
+    memory.last_health = "unknown"
+    memory.commit_velocity = "unavailable"
 
   on scan
     commits = get_recent_commits()
@@ -261,15 +341,17 @@ agent git_inspector
     branches = get_branch_hygiene()
     size = get_codebase_size()
     build = get_build_status()
-    signals = "Commits (last 20):\n{commits}\n\nVelocity (7d): {velocity} commits\n\nChurn:\n{churn}\n\nUnmerged branches: {branches}\n\nCodebase size: {size}\n\nBuild status:\n{build}"
-    health = health_panel("assess", signals)
+    signals = format_signals(commits, velocity, churn, branches, size, build)
+    label = health_panel("assess", signals)
+    health = health_record(label)
     memory.scan_count = memory.scan_count + 1
-    memory.last_health = health
-    memory.commit_velocity = velocity
+    memory.last_health = health.label
+    memory.commit_velocity = metric_text(velocity)
     data.store("scan:latest", signals)
-    data.store("health:label", health)
-    emit ScanComplete(score: health, summary: signals)
-    give health
+    data.store("health:label", health.label)
+    data.store("health:confidence", health.confidence)
+    emit ScanComplete(score: health.label, summary: signals)
+    give health.label
 
   on stats
     give "Scans: {memory.scan_count}, Last health: {memory.last_health}, Velocity: {memory.commit_velocity}"
@@ -278,18 +360,23 @@ agent analyst
   memory persistent
     insight_count: Number
     last_insight: Text
+    last_insight_confidence: Text
   subscribe ScanComplete
 
   on start
     say "Sentinel analyst ready."
     memory.insight_count = 0
-    memory.last_insight = "No insights yet."
+    memory.last_insight = ""
+    memory.last_insight_confidence = "unknown"
 
   on ScanComplete(score: Text, summary: Text)
     insight = reason "You are a repository analyst. Based on this scan data, provide one key insight or recommendation in 2-3 sentences.\n\nHealth score: {score}\n\nRaw signals:\n{summary}"
+    tier = confidence_tier(insight)
     memory.insight_count = memory.insight_count + 1
     memory.last_insight = insight
+    memory.last_insight_confidence = tier
     data.store("insight:latest", insight)
+    data.store("insight:confidence", tier)
     say "Analyst generated new insight"
 
   on latest_insight
@@ -298,8 +385,6 @@ agent analyst
 # ── Repo Scan Flow ───────────────────────────────────────────────
 #
 # Parallel pipeline: gather -> analyze -> score -> publish.
-# DAG determines wave execution order.
-# Demonstrates: flow, stage dependencies, parallel waves
 
 flow repo_scan
   gives Text
@@ -308,40 +393,43 @@ flow repo_scan
     commits = get_recent_commits()
     velocity = get_commit_velocity()
     branches = get_branch_hygiene()
-    give "Commits:\n{commits}\n\nVelocity: {velocity}\n\nBranches: {branches}"
+    summary = git_signals(commits, velocity, branches)
+    give summary
 
   stage gather_metrics
     churn = get_code_churn()
     size = get_codebase_size()
     build = get_build_status()
-    give "Churn:\n{churn}\n\nSize: {size}\n\nBuild:\n{build}"
+    summary = metrics_signals(churn, size, build)
+    give summary
 
   stage analyze
-    needs gather_git.*, gather_metrics.*
+    needs gather_git.summary, gather_metrics.summary
     v_analysis = analyze_velocity()
     c_analysis = analyze_churn()
     b_analysis = analyze_branches()
-    give "Velocity: {v_analysis}\n\nChurn: {c_analysis}\n\nBranches: {b_analysis}"
+    summary = "Velocity: {v_analysis}\n\nChurn: {c_analysis}\n\nBranches: {b_analysis}"
+    give summary
 
   stage score
-    needs analyze.*
-    signals = "Analysis:\n{analyze}"
+    needs analyze.summary
+    signals = "Analysis:\n{analyze.summary}"
     label = health_panel("assess", signals)
-    give label
+    health = health_record(label)
+    give health.label
 
   stage publish
-    needs score.*, gather_git.*, gather_metrics.*, analyze.*
-    signals = "{gather_git}\n{gather_metrics}"
-    data.store("scan:latest", signals)
-    data.store("health:label", score)
-    data.store("analysis:latest", analyze)
-    emit ScanComplete(score: score, summary: analyze)
-    give "Scan complete — health: {score}"
+    needs score.health, analyze.summary, gather_git.summary, gather_metrics.summary
+    scan_text = "{gather_git.summary}\n\n{gather_metrics.summary}"
+    data.store("scan:latest", scan_text)
+    data.store("health:label", score.health.label)
+    data.store("health:confidence", score.health.confidence)
+    data.store("analysis:latest", analyze.summary)
+    data.store("analysis:confidence", confidence_tier(analyze.summary))
+    emit ScanComplete(score: score.health.label, summary: analyze.summary)
+    give "Scan complete — health: {score.health.label} ({score.health.confidence})"
 
 # ── Warden ───────────────────────────────────────────────────────
-#
-# Supervises both agents with crash/stuck/timeout policies.
-# Demonstrates: warden, failure types, escalation ladders
 
 warden sentinel_supervisor
   manages [git_inspector, analyst]
@@ -357,15 +445,14 @@ warden sentinel_supervisor
 
   on timeout: restart, self
 
+  on contradiction: escalate, self
+
   on budget: downgrade, self
     after 2: escalate
 
   max_retries 10 per 1h then escalate
 
 # ── System Wiring ────────────────────────────────────────────────
-#
-# Composes agents: inspector events flow to analyst.
-# Demonstrates: system, use bindings, >> composition
 
 system repo_sentinel
   use
@@ -374,152 +461,27 @@ system repo_sentinel
 
   inspector >> analyst
 
-# ── Observer Page ────────────────────────────────────────────────
-#
-# Live agent tree visualization with SSE event stream.
-# The HTML is a skeleton — JS populates it from inspect APIs.
-# Demonstrates: endpoint, pure, inspect API consumption
-
-pure observer_body
-  gives Html
-  do
-    give "<div class=\"container mx-auto px-4 py-8\"><div class=\"flex items-center justify-between mb-6\"><div><h1 class=\"text-3xl font-bold\">Agent Observer</h1><p class=\"opacity-60 mt-1\">Live agent tree with real-time trace events</p></div><div class=\"flex items-center gap-3\"><span id=\"sse-status\" class=\"badge badge-sm badge-ghost\">Connecting...</span><button id=\"scan-trigger-obs\" class=\"btn btn-primary btn-sm\">Run Scan</button></div></div><div class=\"grid grid-cols-1 lg:grid-cols-3 gap-6\"><div class=\"lg:col-span-2\"><div class=\"card bg-base-100 shadow-md\"><div class=\"card-body p-4\"><h2 class=\"card-title text-sm uppercase tracking-wider opacity-60 mb-3\">System Topology</h2><div id=\"tree-root\" class=\"agent-tree\"><div class=\"skeleton h-8 w-3/4 mb-2\"></div><div class=\"skeleton h-8 w-1/2 mb-2 ml-8\"></div><div class=\"skeleton h-8 w-2/3 mb-2 ml-16\"></div><div class=\"skeleton h-8 w-1/2 ml-16\"></div></div></div></div><div class=\"card bg-base-100 shadow-md mt-4\"><div class=\"card-body p-4\"><h2 class=\"card-title text-sm uppercase tracking-wider opacity-60 mb-3\">Live Events</h2><div id=\"event-log\" class=\"forge-activity\" style=\"max-height:400px;overflow-y:auto\"><div class=\"log-title\">FORGE Runtime</div><div class=\"text-sm opacity-40 py-4 text-center\" id=\"event-log-empty\">Waiting for events...</div></div></div></div></div><div><div id=\"agent-detail\" class=\"card bg-base-100 shadow-md agent-detail-panel\"><div class=\"card-body p-4\"><div class=\"flex justify-between items-center mb-3\"><h2 class=\"card-title text-sm uppercase tracking-wider opacity-60\">Agent Detail</h2><button id=\"detail-close\" class=\"btn btn-xs btn-circle btn-ghost\">X</button></div><div id=\"detail-content\"><p class=\"text-sm opacity-40 py-8 text-center\">Click an agent node to inspect</p></div></div></div><div class=\"card bg-base-100 shadow-md mt-4\"><div class=\"card-body p-4\"><h2 class=\"card-title text-sm uppercase tracking-wider opacity-60 mb-3\">Wardens</h2><div id=\"warden-panel\"><div class=\"skeleton h-6 w-full mb-2\"></div><div class=\"skeleton h-6 w-3/4\"></div></div></div></div></div></div></div>"
-
-pure topology_body
-  gives Html
-  do
-    give "<div class=\"container mx-auto px-4 py-8\"><div class=\"flex items-center justify-between mb-6\"><div><h1 class=\"text-3xl font-bold\">Agent Topology</h1><p class=\"opacity-60 mt-1\">Force-directed graph — live supervision &amp; event flow</p></div><div class=\"flex items-center gap-3\"><span id=\"topo-sse-status\" class=\"badge badge-sm badge-ghost\">Connecting...</span><button id=\"topo-scan-trigger\" class=\"btn btn-primary btn-sm\">Run Scan</button></div></div><div class=\"grid grid-cols-1 lg:grid-cols-3 gap-6\"><div class=\"lg:col-span-2\"><div class=\"card bg-base-100 shadow-md\"><div class=\"card-body p-4\"><div class=\"flex items-center justify-between mb-3\"><h2 class=\"card-title text-sm uppercase tracking-wider opacity-60\">Network Graph</h2><div class=\"flex gap-2 text-xs opacity-60\"><span class=\"flex items-center gap-1\"><span class=\"inline-block w-3 h-3 rounded-full\" style=\"background:oklch(0.7 0.15 145)\"></span> system</span><span class=\"flex items-center gap-1\"><span class=\"inline-block w-3 h-3 rounded-full\" style=\"background:oklch(0.75 0.15 55)\"></span> warden</span><span class=\"flex items-center gap-1\"><span class=\"inline-block w-3 h-3 rounded-full\" style=\"background:oklch(0.65 0.12 250)\"></span> agent</span></div></div><div id=\"topo-container\" class=\"topo-container\"><svg id=\"topo-svg\" width=\"100%\" height=\"100%\"></svg></div></div></div></div><div><div class=\"card bg-base-100 shadow-md\"><div class=\"card-body p-4\"><div class=\"flex justify-between items-center mb-3\"><h2 class=\"card-title text-sm uppercase tracking-wider opacity-60\">Node Detail</h2><button id=\"topo-detail-close\" class=\"btn btn-xs btn-circle btn-ghost\">X</button></div><div id=\"topo-detail-content\"><p class=\"text-sm opacity-40 py-8 text-center\">Click a node to inspect</p></div></div></div><div class=\"card bg-base-100 shadow-md mt-4\"><div class=\"card-body p-4\"><h2 class=\"card-title text-sm uppercase tracking-wider opacity-60 mb-3\">Live Events</h2><div id=\"topo-event-log\" class=\"forge-activity\" style=\"max-height:300px;overflow-y:auto\"><div class=\"text-sm opacity-40 py-4 text-center\" id=\"topo-event-log-empty\">Waiting for events...</div></div></div></div></div></div></div><script src=\"https://d3js.org/d3.v7.min.js\"></script><script src=\"/static/js/topology.js\"></script>"
-
-# ── Endpoint Helpers ──────────────────────────────────────────────
-#
-# Tasks that handle data.get with default fallback — endpoints
-# cannot use if/else directly (they use i1-level statements).
-
-task dashboard_health
-  gives Text
-  do
-    raw = data.get("health:label")
-    if raw == ""
-      give "unknown"
-    give raw
-
-task dashboard_insight
-  gives Text
-  do
-    raw = data.get("insight:latest")
-    if raw == ""
-      give "Run a scan to generate insights."
-    give raw
-
-task scan_analysis
-  gives Text
-  do
-    raw = data.get("analysis:latest")
-    if raw == ""
-      give "No analysis available."
-    give raw
-
-task insights_latest
-  gives Text
-  do
-    raw = data.get("insight:latest")
-    if raw == ""
-      give "No insights yet. Run a scan first."
-    give raw
-
-task insights_analysis
-  gives Text
-  do
-    raw = data.get("analysis:latest")
-    if raw == ""
-      give "No analysis data."
-    give raw
-
-task health_or_unknown
-  gives Text
-  do
-    raw = data.get("health:label")
-    if raw == ""
-      give "unknown"
-    give raw
-
 # ── Endpoints ────────────────────────────────────────────────────
-#
-# HTTP routes for the dashboard, scan trigger, insights, and API.
-# Demonstrates: endpoint, Html/Text return types, data.get, task calls
 
-endpoint home() -> Html
-  nav = nav_bar("dashboard")
-  give page_layout("Sentinel", nav, "<script>window.location.replace('/dashboard')</script>")
-
-endpoint dashboard() -> Html
-  nav = nav_bar("dashboard")
-  health_raw = dashboard_health()
-  badge = health_badge(health_raw, "auto")
+endpoint overview() -> Overview
+  health = stored_health()
   velocity = get_commit_velocity()
   branches = get_branch_hygiene()
   size = get_codebase_size()
-  vel_card = metric_card("Commit Velocity (7d)", velocity, "commits this week")
-  branch_card = metric_card("Unmerged Branches", branches, "branches pending merge")
-  size_card = metric_card("Codebase Size", size, "lines of Rust")
-  commits = get_recent_commits()
-  insight_raw = dashboard_insight()
-  insight = insight_card("Latest Insight", insight_raw, "medium")
-  header = "<div class=\"container mx-auto px-4 py-8\"><div class=\"flex items-center justify-between mb-8\" style=\"max-height:120px;overflow:hidden\"><div><h1 class=\"text-4xl font-bold\">Repo Health</h1><p class=\"opacity-60 mt-1\">FORGE monitoring FORGE</p></div><div class=\"text-right flex-shrink-0\">{!badge}</div></div>"
-  cards = "<div class=\"grid grid-cols-1 md:grid-cols-3 gap-4 mb-8\">{!vel_card} {!branch_card} {!size_card}</div>"
-  content_section = "<div class=\"grid grid-cols-1 lg:grid-cols-2 gap-8\"><div><h2 class=\"text-2xl font-bold mb-4\">Recent Commits</h2><pre class=\"text-sm font-mono whitespace-pre-wrap dashboard-commits\">{commits}</pre></div><div><h2 class=\"text-2xl font-bold mb-4\">AI Insights</h2>{!insight}<a id=\"scan-trigger\" href=\"/observer?scan=1\" class=\"btn btn-primary btn-sm mt-4\">Run Scan</a></div></div>"
-  body = header + cards + content_section + "</div>"
-  give page_layout("Sentinel — FORGE Health Dashboard", nav, body)
+  insight = latest_insight()
+  give Overview(health: health, commits_this_week: velocity, unmerged_branches: branches, codebase_size: size, latest_insight: insight, status: "ok")
 
-endpoint scan_now() -> Html
-  nav = nav_bar("scan")
+endpoint recent_commits() -> RecentCommits
+  result = get_recent_commits()
+  give result
+
+endpoint scan() -> ScanReport
   result = repo_scan()
-  health = dashboard_health()
-  analysis = scan_analysis()
-  badge = health_badge(health, "fresh scan")
-  body = "<div class=\"container mx-auto px-4 py-8\"><div class=\"flex items-center justify-between mb-6\"><h1 class=\"text-3xl font-bold\">Scan Results</h1>{!badge}</div><div id=\"scan-results\"><div class=\"card bg-base-100 shadow-md\"><div class=\"card-body\"><h3 class=\"card-title\">Flow Result</h3><p class=\"text-sm opacity-70\">{result}</p></div></div><div class=\"card bg-base-100 shadow-md mt-4\"><div class=\"card-body\"><h3 class=\"card-title\">Analysis</h3><p class=\"text-sm whitespace-pre-wrap scan-analysis\">{analysis}</p></div></div></div><a href=\"/dashboard\" class=\"btn btn-ghost mt-6\">Back to Dashboard</a></div>"
-  give page_layout("Scan — Sentinel", nav, body)
+  health = stored_health()
+  analysis = latest_analysis()
+  give ScanReport(result: result, health: health, analysis: analysis, status: "ok")
 
-endpoint insights() -> Html
-  nav = nav_bar("insights")
-  latest = insights_latest()
-  analysis = insights_analysis()
-  latest_card = insight_card("Latest AI Insight", latest, "medium")
-  analysis_card = insight_card("Last Analysis Summary", analysis, "high")
-  body = "<div class=\"container mx-auto px-4 py-8\"><h1 class=\"text-3xl font-bold mb-6\">AI Insights</h1>{!latest_card} {!analysis_card}<p class=\"text-sm opacity-50 mt-4\">Deep analysis available via Observer &gt; Run Scan</p><a href=\"/dashboard\" class=\"btn btn-ghost mt-4\">Back to Dashboard</a></div>"
-  give page_layout("Insights — Sentinel", nav, body)
-
-endpoint observer() -> Html
-  nav = nav_bar("observer")
-  body = observer_body()
-  give page_layout("Observer — Sentinel", nav, body)
-
-endpoint topology() -> Html
-  nav = nav_bar("topology")
-  body = topology_body()
-  give page_layout("Topology — Sentinel", nav, body)
-
-pure costs_body
-  gives Html
-  do
-    give "<div class=\"container mx-auto px-4 py-8\"><div class=\"flex items-center justify-between mb-6\"><div><h1 class=\"text-3xl font-bold\">Token Economy</h1><p class=\"opacity-60 mt-1\">Live cost, throughput &amp; confidence — Principle III visibility</p></div><div class=\"flex items-center gap-3\"><span id=\"cost-sse-status\" class=\"badge badge-sm badge-ghost\">Connecting...</span></div></div><div class=\"grid grid-cols-1 md:grid-cols-4 gap-4 mb-6\" id=\"cost-totals\"><div class=\"card bg-base-100 shadow-md\"><div class=\"card-body p-4\"><h3 class=\"text-sm font-semibold opacity-60 uppercase tracking-wider\">Total Cost</h3><p class=\"text-2xl font-bold mt-1 cost-counter\" id=\"cost-usd\">$0.0000</p><p class=\"text-sm opacity-70 mt-1\" id=\"cost-calls\">0 calls</p></div></div><div class=\"card bg-base-100 shadow-md\"><div class=\"card-body p-4\"><h3 class=\"text-sm font-semibold opacity-60 uppercase tracking-wider\">Tokens In</h3><p class=\"text-2xl font-bold mt-1\" id=\"cost-tokens-in\">0</p><p class=\"text-sm opacity-70 mt-1\" id=\"cost-throughput-in\">0 tok/s</p></div></div><div class=\"card bg-base-100 shadow-md\"><div class=\"card-body p-4\"><h3 class=\"text-sm font-semibold opacity-60 uppercase tracking-wider\">Tokens Out</h3><p class=\"text-2xl font-bold mt-1\" id=\"cost-tokens-out\">0</p><p class=\"text-sm opacity-70 mt-1\" id=\"cost-throughput-out\">0 tok/s</p></div></div><div class=\"card bg-base-100 shadow-md\"><div class=\"card-body p-4\"><h3 class=\"text-sm font-semibold opacity-60 uppercase tracking-wider\">Uptime</h3><p class=\"text-2xl font-bold mt-1\" id=\"cost-uptime\">0s</p><p class=\"text-sm opacity-70 mt-1\" id=\"cost-tps\">0 tok/s out</p></div></div></div><div class=\"grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6\"><div class=\"card bg-base-100 shadow-md\"><div class=\"card-body p-4\"><h2 class=\"card-title text-sm uppercase tracking-wider opacity-60 mb-3\">Cost by Operation</h2><div class=\"overflow-x-auto\"><table class=\"table table-sm\" id=\"cost-by-operation\"><thead><tr><th>Operation</th><th class=\"text-right\">Calls</th><th class=\"text-right\">Tokens In</th><th class=\"text-right\">Tokens Out</th><th class=\"text-right\">Cost</th><th class=\"text-right\">Avg Conf</th></tr></thead><tbody><tr><td colspan=\"6\" class=\"text-center opacity-40 py-4\">No data yet</td></tr></tbody></table></div></div></div><div class=\"card bg-base-100 shadow-md\"><div class=\"card-body p-4\"><h2 class=\"card-title text-sm uppercase tracking-wider opacity-60 mb-3\">Cost by Agent</h2><div class=\"overflow-x-auto\"><table class=\"table table-sm\" id=\"cost-by-agent\"><thead><tr><th>Agent</th><th class=\"text-right\">Calls</th><th class=\"text-right\">Tokens</th><th class=\"text-right\">Cost</th><th class=\"text-right\">Avg Conf</th></tr></thead><tbody><tr><td colspan=\"5\" class=\"text-center opacity-40 py-4\">No data yet</td></tr></tbody></table></div></div></div></div><div class=\"grid grid-cols-1 lg:grid-cols-2 gap-6\"><div class=\"card bg-base-100 shadow-md\"><div class=\"card-body p-4\"><h2 class=\"card-title text-sm uppercase tracking-wider opacity-60 mb-3\">Confidence Distribution</h2><div id=\"confidence-chart\" style=\"height:200px\"></div></div></div><div class=\"card bg-base-100 shadow-md\"><div class=\"card-body p-4\"><h2 class=\"card-title text-sm uppercase tracking-wider opacity-60 mb-3\">Cost by Provider / Model</h2><div class=\"overflow-x-auto\"><table class=\"table table-sm\" id=\"cost-by-provider\"><thead><tr><th>Provider / Model</th><th class=\"text-right\">Calls</th><th class=\"text-right\">Tokens</th><th class=\"text-right\">Cost</th></tr></thead><tbody><tr><td colspan=\"4\" class=\"text-center opacity-40 py-4\">No data yet</td></tr></tbody></table></div></div></div></div></div><script src=\"https://d3js.org/d3.v7.min.js\"></script><script src=\"/static/js/costs.js\"></script>"
-
-endpoint costs() -> Html
-  nav = nav_bar("costs")
-  body = costs_body()
-  give page_layout("Costs — Sentinel", nav, body)
-
-endpoint api_health() -> Text
-  health = health_or_unknown()
-  give health
-
-endpoint api_commits() -> Text
-  commits = get_recent_commits()
-  give commits
-
-# ── Entry Point ──────────────────────────────────────────────────
-
-fn main
-  say "=== FORGE Sentinel ==="
-  say "AI-powered repo health dashboard — FORGE monitoring FORGE."
-  say "Run: forge serve examples/sentinel/server.forge -s examples/sentinel/shared.forge --watch"
+endpoint insights() -> Insights
+  latest = latest_insight()
+  analysis = latest_analysis()
+  give Insights(latest: latest, analysis: analysis, status: "ok")

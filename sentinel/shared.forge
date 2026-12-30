@@ -2,10 +2,58 @@
 
 # ── Types ────────────────────────────────────────────────────────
 
-type ScanResult
-  score: Text
-  summary: Text
-  timestamp: Text
+type RepoSettings
+  base_branch: Text
+  source_dir: Text
+  source_pattern: Text
+  check_command: Text
+
+type Metric
+  value: Text
+  available: Bool
+
+type Health
+  label: Text
+  confidence: Text
+
+type Insight
+  text: Text
+  confidence: Text
+  available: Bool
+
+type Overview
+  health: Health
+  commits_this_week: Metric
+  unmerged_branches: Metric
+  codebase_size: Metric
+  latest_insight: Insight
+  status: Text
+
+type Commit
+  hash: Text
+  message: Text
+  author: Text
+  age: Text
+
+type RecentCommits
+  commits: Commit[]
+  available: Bool
+  status: Text
+
+type TextSample
+  text: Text
+  available: Bool
+
+type ScanReport
+  result: Text
+  health: Health
+  analysis: Insight
+  status: Text
+
+type Insights
+  latest: Insight
+  analysis: Insight
+  status: Text
 
 # ── Events ───────────────────────────────────────────────────────
 
