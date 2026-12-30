@@ -118,7 +118,7 @@ max_total_tokens = 100000
 [providers.vllm]
 type         = "openai-compat"
 model        = "google/gemma-4-E4B-it"
-base_url     = "http://192.168.10.195:8000/v1"
+base_url     = "http://localhost:8000/v1"
 api_key      = "not-required"
 timeout_secs = 120
 
