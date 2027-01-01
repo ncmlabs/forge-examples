@@ -153,7 +153,7 @@ agent inbound_triager
       learn "routed slack mention to {project}/{action}: {message}" category: "routing"
       memory.items_routed = memory.items_routed + 1
       say "Routed: slack/{project}/{action} — {message}"
-    if handleability == "needs_context"
+    else if handleability == "needs_context"
       esc_context = build_escalation_context("slack", message, "User: {user}, Channel: {channel}")
       notification = skill.slack.send_message(channel, "Triage: not confident about this request. Context:\n{esc_context}\nPlease advise.")
       when notification.sure -> say "Escalation sent to channel"
@@ -161,13 +161,21 @@ agent inbound_triager
       emit TriageEscalated(cause: "low confidence", source: "slack", summary: message, context: esc_context, channel: channel)
       learn "escalated slack mention (needs context): {message}" category: "escalation"
       memory.items_escalated = memory.items_escalated + 1
-    if handleability == "needs_human"
+    else if handleability == "needs_human"
       esc_context = build_escalation_context("slack", message, "User: {user}, Channel: {channel}")
       notification = skill.slack.send_message(channel, "This request needs human attention:\n{esc_context}")
       when notification.sure -> say "Human notified"
       else -> say "Human notification failed"
       emit TriageEscalated(cause: "needs human", source: "slack", summary: message, context: esc_context, channel: channel)
       learn "escalated slack mention (needs human): {message}" category: "escalation"
+      memory.items_escalated = memory.items_escalated + 1
+    else
+      esc_context = build_escalation_context("slack", message, "User: {user}, Channel: {channel}")
+      notification = skill.slack.send_message(channel, "Triage could not determine the project for this request:\n{esc_context}")
+      when notification.sure -> say "Escalation sent to channel"
+      else -> say "Escalation notification failed"
+      emit TriageEscalated(cause: "unknown project", source: "slack", summary: message, context: esc_context, channel: channel)
+      learn "escalated slack mention (unknown project): {message}" category: "escalation"
       memory.items_escalated = memory.items_escalated + 1
     emit TriageCompleted(source: "slack", decision: handleability, project: project)
 
