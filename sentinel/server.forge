@@ -266,10 +266,8 @@ task health_assessor
   gives Text
   do
     assessment = reason "You are a repository health assessor. Evaluate these signals and respond with EXACTLY one word: healthy, degraded, or critical. Do not add any explanation.\n\nSignals:\n{signals}"
-    when assessment.unreliable -> give "unknown"
-    label = classify assessment into ["healthy", "degraded", "critical"]
-    when label.sure -> give label
-    when label.unsure -> give label
+    when assessment.sure -> give classify_health(assessment)
+    when assessment.unsure -> give classify_health(assessment)
     else -> give "unknown"
 
 task health_fallback

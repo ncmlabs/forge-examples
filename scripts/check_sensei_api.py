@@ -120,7 +120,8 @@ def check_sensei(base: str, work: Path) -> None:
            f"fact was not stored asynchronously in {knowledge_file}")
 
     # Ask: form-encoded, JSON responses, special characters, empty validation.
-    asked = post_form(base, "/api/ask", {"question": "What is & + % FORGE?"})
+    ask_question = "What is gizmo predict check & + % FORGE?"
+    asked = post_form(base, "/api/ask", {"question": ask_question})
     expect_object("ask", asked, query_fields)
     expect(asked["answer"] == "mock response" and asked["confidence_tier"] == "sure",
            f"ask result: {asked!r}")
@@ -128,7 +129,7 @@ def check_sensei(base: str, work: Path) -> None:
     empty_question = post_form(base, "/api/ask", {"question": ""}, expected=400)
     expect_object("ask empty", empty_question, query_fields)
     expect(empty_question["confidence_tier"] == "unknown", f"ask empty tier: {empty_question!r}")
-    get_asked = get_json(base, "/api/ask?question=" + urllib.parse.quote("What is & + % FORGE?"))
+    get_asked = get_json(base, "/api/ask?question=" + urllib.parse.quote(ask_question))
     expect_object("ask GET", get_asked, query_fields)
     expect(get_asked["answer"] == "mock response", f"ask GET result: {get_asked!r}")
     expect_status(base + "/api/ask?question=", 400)

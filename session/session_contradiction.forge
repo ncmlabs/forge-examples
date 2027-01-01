@@ -5,7 +5,7 @@
 task check_work
   gives AgentResult
   do
-    result = session "contradiction-demo" agent "echo-test" prompt "verify me" gives AgentResult
+    result = try session "contradiction-demo" agent "echo-test" prompt "verify me" gives AgentResult or AgentResult(plan: "session failed", confidence: 0.0)
     when result.sure -> give result
     else -> give result
 

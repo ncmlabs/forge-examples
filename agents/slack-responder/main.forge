@@ -85,6 +85,14 @@ task process_mention
     done = skill.slack.add_reaction(ch, mention_data, "white_check_mark")
     give urg
 
+task handle_mentions
+  needs ch: Text, mentions: Text
+  gives Text
+  do
+    process_mention(ch, mentions)
+    emit SlackMention(channel: ch, user: "unknown", message: mentions, thread_ts: mentions, timestamp: mentions, urgency: "unknown")
+    give mentions
+
 # ── The Agent ───────────────────────────────────────────────────
 # Core loop:
 #   1. Timer fires every 30s
@@ -111,9 +119,9 @@ agent slack_responder
   on poll.expired
     mentions = skill.slack.detect_mentions(memory.channel, memory.last_seen_ts)
     memory.poll_count = memory.poll_count + 1
-    when mentions.sure -> process_mention(memory.channel, mentions)
-    when mentions.sure -> emit SlackMention(channel: memory.channel, user: "unknown", message: mentions, thread_ts: mentions, timestamp: mentions, urgency: "unknown")
+    when mentions.sure -> handle_mentions(memory.channel, mentions)
     when mentions.unsure -> say "Poll {memory.poll_count}: partial data, skipping."
+    else -> say "Poll {memory.poll_count}: no mention data, skipping."
     memory.last_seen_ts = mentions
     reset poll
 

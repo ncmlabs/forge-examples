@@ -5,7 +5,7 @@
 task create_file
   gives AgentResult
   do
-    result = session "codex-engine-test" agent "codex" prompt "Create a file at examples/session/_codex_engine_test_output.txt with the content 'FORGE verification engine test — created by Codex'. Do NOT create any other files." tools ["Write", "Bash"] timeout 2m gives AgentResult
+    result = try session "codex-engine-test" agent "codex" prompt "Create a file at examples/session/_codex_engine_test_output.txt with the content 'FORGE verification engine test — created by Codex'. Do NOT create any other files." tools ["Write", "Bash"] timeout 2m gives AgentResult or AgentResult(plan: "session failed", confidence: 0.0)
     when result.sure -> give result
     else -> give result
 

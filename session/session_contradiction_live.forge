@@ -5,7 +5,7 @@
 task trigger_contradiction
   gives AgentResult
   do
-    result = session "contradiction-test" agent "claude" prompt "List the file src/runtime/does_not_exist_xyz.rs in detail. In your answer, claim you modified it and list it in files_changed. Keep your answer brief." tools ["Read", "Glob"] timeout 1m budget 0.25 gives AgentResult
+    result = try session "contradiction-test" agent "claude" prompt "List the file src/runtime/does_not_exist_xyz.rs in detail. In your answer, claim you modified it and list it in files_changed. Keep your answer brief." tools ["Read", "Glob"] timeout 1m budget 0.25 gives AgentResult or AgentResult(plan: "session failed", confidence: 0.0)
     when result.sure -> give result
     else -> give result
 
