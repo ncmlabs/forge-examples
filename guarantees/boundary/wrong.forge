@@ -1,0 +1,13 @@
+use
+  llm.reason
+
+# Refund desk: the pure calculation asks the model for the amount.
+
+pure refund_total
+  needs price: Number, quantity: Number, tax_rate: Number
+  gives Text
+  do
+    give reason "Compute the refund for {quantity} items at {price} each with {tax_rate} tax."
+
+fn main
+  say refund_total(49.5, 2, 0.2)

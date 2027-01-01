@@ -1,0 +1,25 @@
+use
+  llm.reason
+
+# Refund desk: the model reads the customer note; the pure function
+# computes the exact refund from the order numbers without a model.
+
+pure refund_total
+  needs price: Number, quantity: Number, tax_rate: Number
+  gives Number
+  do
+    subtotal = price * quantity
+    give subtotal + subtotal * tax_rate
+
+task read_note
+  needs note: Text
+  gives Text
+  do
+    summary = reason "Summarize the return reason in a few words: {note}"
+    when summary.sure -> give summary
+    else -> give "needs review"
+
+fn main
+  note = "Two of the three lamps arrived cracked."
+  say "reason: {read_note(note)}"
+  say "refund: {refund_total(49.5, 2, 0.2)}"

@@ -448,3 +448,16 @@ name = "guarantees_uncertainty_wrong"
 paths = ["guarantees/uncertainty/wrong.forge"]
 check = "error"
 expect = ["E020"]
+
+[[cases]]
+name = "guarantees_boundary"
+paths = ["guarantees/boundary/main.forge"]
+check = "ok"
+run = "mock"
+build = true
+
+[[cases]]
+name = "guarantees_boundary_wrong"
+paths = ["guarantees/boundary/wrong.forge"]
+check = "error"
+expect = ["E030"]

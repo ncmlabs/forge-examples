@@ -14,3 +14,12 @@ Mistake: the model reply is returned as a fact; `forge check guarantees/uncertai
 ```
 Right: `guarantees/uncertainty/main.forge` binds the answer and handles `sure`, `unsure`, `unreliable`, and `else`; the mock run prints `mock response`.
 Not guaranteed: `sure` is a confidence level (the mock provider returns 0.85), not truth; the check verifies the dispatch, not the answer.
+
+## boundary
+
+Mistake: the pure refund calculation calls the model; `forge check guarantees/boundary/wrong.forge` prints:
+```text
+[E030] Error: pure function `refund_total` cannot use `reason`
+```
+Right: `guarantees/boundary/main.forge` has the model read the note and the pure function compute the refund; the mock run prints `reason: mock response` and `refund: 118.8`.
+Not guaranteed: that the arithmetic matches your business rules; `pure` only prevents model calls inside the calculation.
