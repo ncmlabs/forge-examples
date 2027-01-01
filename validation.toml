@@ -474,3 +474,10 @@ name = "guarantees_checked_commands_wrong"
 paths = ["guarantees/checked-commands/wrong.forge"]
 check = "error"
 expect = ["E150"]
+
+[[cases]]
+name = "guarantees_supervision"
+paths = ["guarantees/supervision/main.forge"]
+check = "ok"
+run = "mock"
+build = true

@@ -32,3 +32,13 @@ Mistake: a model judges the command output before the exit status is checked; `f
 ```
 Right: `guarantees/checked-commands/main.forge` branches on `result.success`; the mock run prints `checks failed: 1 of 12 checks failed`.
 Not guaranteed: that the command ran the right checks; the exit status only says whether it succeeded.
+
+## supervision
+
+Mistake: a failing agent with no limit restarts forever; `forge check` accepts a warden with no retry cap or escalation step, so there is no `wrong.forge`.
+Right: `guarantees/supervision/main.forge` has the warden restart the worker and escalate after 2 crashes; the mock run prints:
+```text
+restarted worker attempt 2
+gave up on worker after 2 failures
+```
+Not guaranteed: that the warden repairs the job; escalation removes the worker from supervision and the run exits 0.

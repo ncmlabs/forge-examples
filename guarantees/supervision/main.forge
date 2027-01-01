@@ -1,0 +1,31 @@
+# Worker crashes on every start. The warden restarts it once, then
+# escalates after the second crash and removes it from supervision.
+
+agent monitor
+  subscribe WardenRestarted
+  subscribe WardenEscalated
+  on WardenRestarted(agent_name: Text, attempt: Number)
+    say "restarted {agent_name} attempt {attempt}"
+  on WardenEscalated(agent_name: Text, retry_count: Number)
+    say "gave up on {agent_name} after {retry_count} failures"
+    retire
+
+agent worker
+  on start
+    requires false on fail: crash
+    say "worker finished"
+
+warden supervisor
+  manages [worker]
+  on crash: restart, self
+    after 2: escalate
+  on stuck: nudge, self
+  on hallucination: replace, downstream
+  on contradiction: escalate, self
+  on budget: downgrade, self
+  on timeout: restart, self
+
+system jobs
+  use
+    monitor: monitor
+    worker: worker
