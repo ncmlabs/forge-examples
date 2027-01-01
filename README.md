@@ -5,6 +5,9 @@ an agent-native programming language. Core keeps only the minimal examples its
 conformance suite and docs need (`basics`, `errors`, `llm`); the showcases live
 here so people and agents can browse and copy them.
 
+Start with [`guarantees/`](guarantees/README.md): five pairs of small programs
+that show what FORGE checks or enforces.
+
 These folders were imported from `ncmlabs/forge` `examples/` at commit
 `26b2219`, then ported to the v0.3 JSON/static architecture, and are validated
 by `validation.toml`.
@@ -49,6 +52,7 @@ The last commit validated with v0.2.0 is
 | `command/` | `command` and `exec` intrinsic acceptance examples: argv, env, workdir, timeouts, background+cancel, stderr, failures, plus exec and skill composition. |
 | `expected/` | Expected mock-run output, one `<case name>.txt` file per `run = "mock"` case. |
 | `forge-sensei/` | FORGE language learning agent: typed JSON API (ask, review, ingest, learn, assessment, external mastery), dependency-free static page, agent/flows/tasks, CLI client, and install/pretrain/hook/cache/test scripts. |
+| `guarantees/` | Five pairs of small programs showing what FORGE checks or enforces: confidence dispatch, the pure/task boundary, checked commands, warden supervision, and recorded tests. |
 | `observer/` | Static single-page runtime inspector that connects to any running FORGE server's `/__forge/*` endpoints and SSE trace — wardens, confidence, token economy, stuck detection, knowledge stores. Served with any static file server; no FORGE wrapper server. |
 | `sentinel/` | Typed JSON repository-health API (git metrics, health panel, `exec >> reason` analysis, `repo_scan` flow, analyst insight) with a dependency-free static page and links to the Observer views; exercises exec, the skill bridge, pools, agents, and `>>` composition. |
 | `server/` | Smallest HTTP server: one `endpoint` backed by a task. |

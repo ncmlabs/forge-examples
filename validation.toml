@@ -433,3 +433,18 @@ merge = true
 manifest = "forge-sensei/test/forge.project.toml"
 config = "forge-sensei/server/forge.config.toml"
 run = "mock"
+
+# ── Guarantees ─────────────────────────────────────────────────
+
+[[cases]]
+name = "guarantees_uncertainty"
+paths = ["guarantees/uncertainty/main.forge"]
+check = "ok"
+run = "mock"
+build = true
+
+[[cases]]
+name = "guarantees_uncertainty_wrong"
+paths = ["guarantees/uncertainty/wrong.forge"]
+check = "error"
+expect = ["E020"]

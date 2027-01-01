@@ -1,0 +1,14 @@
+use
+  llm.reason
+
+# Customer reply: the model answer is returned as if it were a fact.
+
+task draft_reply
+  needs email: Text
+  gives Text
+  do
+    answer = reason "Draft a short reply to this customer email: {email}"
+    give answer
+
+fn main
+  say draft_reply("My order arrived three days late. Can you refund the shipping?")
