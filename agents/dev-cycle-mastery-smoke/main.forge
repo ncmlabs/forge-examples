@@ -62,12 +62,12 @@ event MasteryUpdated
 # ── States ───────────────────────────────────────────────────────
 
 states SwarmMastery
-  novice -> apprentice when score >= 40
-  apprentice -> journeyman when score >= 70
-  journeyman -> expert when score >= 90
-  apprentice -> novice when score < 40
-  journeyman -> apprentice when score < 70
-  expert -> journeyman when score < 90
+  novice -> apprentice when memory.score >= 40
+  apprentice -> journeyman when memory.score >= 70
+  journeyman -> expert when memory.score >= 90
+  apprentice -> novice when memory.score < 40
+  journeyman -> apprentice when memory.score < 70
+  expert -> journeyman when memory.score < 90
 
 # ── Pure Functions ───────────────────────────────────────────────
 
@@ -178,6 +178,7 @@ agent swarm_mastery_tuple
     clean_count: Number
     regress_count: Number
     total: Number
+    score: Number
     current_level: Text
   knowledge store: ".forge-knowledge/mastery-smoke"
     max_entries: 1000
@@ -188,6 +189,7 @@ agent swarm_mastery_tuple
     memory.clean_count = 0
     memory.regress_count = 0
     memory.total = 0
+    memory.score = 0
     memory.current_level = "novice"
     say "[mastery_{memory.specialist}_{memory.project}] ready at novice"
 
@@ -199,6 +201,7 @@ agent swarm_mastery_tuple
       memory.regress_count = memory.regress_count + 1
     memory.total = memory.total + 1
     score = compute_swarm_score(memory.clean_count, memory.regress_count, memory.total)
+    memory.score = score
     new_level = determine_swarm_level(score)
     say "[mastery_{memory.specialist}_{memory.project}] task={task_id} clean={clean} regress={regress} total={memory.total} score={score} level={new_level}"
     if score >= 90 and lifecycle == journeyman

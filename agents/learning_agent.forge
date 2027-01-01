@@ -2,8 +2,8 @@ use
   llm.reason
 
 states LearningPhase
-  novice -> competent when score >= 30
-  competent -> expert when score >= 70
+  novice -> competent when memory.score >= 30
+  competent -> expert when memory.score >= 70
   expert -> expert
 
 exportable agent research_assistant
@@ -11,6 +11,7 @@ exportable agent research_assistant
   memory
     interaction_count: Number
     success_count: Number
+    score: Number
   knowledge store: ".forge-knowledge/research"
     max_entries: 5000
     retention: 90d

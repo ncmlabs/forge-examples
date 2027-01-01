@@ -192,8 +192,18 @@ agent content_manager
     pages: Text[]
     edit_history: Text[]
     total_edits: Number
+    content_complete: Bool
+    approved: Bool
+    needs_revision: Bool
+    archive_requested: Bool
+    restore_requested: Bool
 
   on start
+    memory.content_complete = false
+    memory.approved = false
+    memory.needs_revision = false
+    memory.archive_requested = false
+    memory.restore_requested = false
     say "ContentAgent ready."
 
   on create_page(slug: Text, title: Text, content: Text)
@@ -222,6 +232,7 @@ agent content_manager
     existing = data.get("page:{slug}")
     if existing == ""
       give "page not found: {slug}"
+    memory.content_complete = true
     transition to review
     give "Submitted for review: {slug}"
 
@@ -230,22 +241,26 @@ agent content_manager
     existing = data.get("page:{slug}")
     if existing == ""
       give "page not found: {slug}"
+    memory.approved = true
     transition to published
     emit PagePublished(slug: slug)
     give "Published: {slug}"
 
   on reject_page(slug: Text)
     requires lifecycle == review on fail: give "page must be in review to reject"
+    memory.needs_revision = true
     transition to draft
     give "Rejected, back to draft: {slug}"
 
   on archive_page(slug: Text)
     requires lifecycle == published on fail: give "page must be published to archive"
+    memory.archive_requested = true
     transition to archived
     give "Archived: {slug}"
 
   on restore_page(slug: Text)
     requires lifecycle == archived on fail: give "page must be archived to restore"
+    memory.restore_requested = true
     transition to draft
     give "Restored to draft: {slug}"
 
