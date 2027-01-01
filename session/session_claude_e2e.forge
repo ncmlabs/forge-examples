@@ -41,7 +41,7 @@ pure final_verdict
 task delegate_to_claude
   gives AgentResult
   do
-    result = session "forge-worker" agent "claude" prompt "You are in the FORGE repository. Write a FORGE program at .forge-data/generated_analyzer.forge that counts the number of .rs files in the src/ directory.\n\nRead examples/command/exec_success.forge and examples/basics/hello.forge for syntax reference.\n\nThe program should:\n1. Have a task that uses exec to run: find src -name \"*.rs\" | wc -l\n2. Handle the uncertain exec result with when/else\n3. Use a pure function to format the output as \"Found N Rust files in src/\"\n4. Have fn main that calls the task, formats with the pure function, and says the result\n\nWrite ONLY the .forge file. Do not create any other files." tools ["Read", "Write", "Glob", "Grep"] timeout 3m budget 0.50 gives AgentResult
+    result = try session "forge-worker" agent "claude" prompt "You are in the FORGE repository. Write a FORGE program at .forge-data/generated_analyzer.forge that counts the number of .rs files in the src/ directory.\n\nRead examples/command/exec_success.forge and examples/basics/hello.forge for syntax reference.\n\nThe program should:\n1. Have a task that uses exec to run: find src -name \"*.rs\" | wc -l\n2. Handle the uncertain exec result with when/else\n3. Use a pure function to format the output as \"Found N Rust files in src/\"\n4. Have fn main that calls the task, formats with the pure function, and says the result\n\nWrite ONLY the .forge file. Do not create any other files." tools ["Read", "Write", "Glob", "Grep"] timeout 3m budget 0.50 gives AgentResult or AgentResult(plan: "session failed", confidence: 0.0)
     when result.sure -> give result
     else -> give result
 

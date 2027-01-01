@@ -218,23 +218,26 @@ type FactCheck     slug, report, status: Text
 
 ## Confidence model
 
-`reason` returns an uncertain `Text` carrying confidence metadata. The tasks
-branch with `when result.sure`, `when result.unsure`, and `else`, mapping the
-branch to the typed `confidence` field (`"sure"`, `"unsure"`, `"unknown"`):
+`reason` and `classify` return an uncertain `Text` carrying confidence
+metadata: a measured value from the provider, or unknown when the provider
+returns none. The tasks branch with `when result.sure`, `when result.unsure`,
+and `else`, mapping the branch to the typed `confidence` field (`"sure"`,
+`"unsure"`, `"unknown"`):
 
-- **sure** — the LLM answer is returned with `confidence: "sure"`.
-- **unsure** — the answer is still returned, marked `confidence: "unsure"`.
-- **else** — search returns `status: "no_results"`; Q&A returns the fixed
-  fallback answer, empty `sources`, `confidence: "unknown"`, and
-  `status: "unknown"`.
+- **sure** — confidence is at least 0.8; the LLM answer is returned with
+  `confidence: "sure"`.
+- **unsure** — confidence is at least 0.5 and below 0.8; the answer is still
+  returned, marked `confidence: "unsure"`.
+- **else** — confidence is below 0.5 or unknown; search returns
+  `status: "no_results"`; Q&A returns the fixed fallback answer, empty
+  `sources`, `confidence: "unknown"`, and `status: "unknown"`.
 
 FORGE does not expose the numeric confidence value to source code or to the
-serialized JSON records, so the API exposes only the tier. `sure`/`unsure`
-comes from the confidence FORGE attaches to a model answer; for model answers
-this value is still a coarse estimate (ncmlabs/forge#814), not a measured
-probability. The `mock` provider returns the fixed text `"mock response"` at
-high confidence; the logic test exercises the `unsure` and `unknown` branches
-explicitly.
+serialized JSON records, so the API exposes only the tier. Derived values keep
+the lowest confidence of their inputs, and unknown stays unknown. The `mock`
+provider reports a fixed 0.85 for `reason` and `classify` and an off-list
+`classify` label has confidence 0.0; the logic test exercises the `sure`,
+`unsure`, and `unknown` branches explicitly.
 
 ## Doc generation and fact checking
 

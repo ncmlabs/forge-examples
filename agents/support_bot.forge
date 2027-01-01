@@ -11,7 +11,7 @@ event Resolved
   summary: Text
 
 states SupportPhase
-  greeting -> active when message_count > 0
+  greeting -> active when memory.message_count > 0
   active -> resolved
   active -> escalated
   resolved -> greeting

@@ -13,7 +13,7 @@ else -> <body>
 
 ## Description
 
-Every LLM call in FORGE returns an `uncertain<T>` value tagged with a confidence score. The `when` block branches on that confidence, forcing explicit handling of uncertainty. This is FORGE's core honesty primitive — you cannot silently ignore low-confidence results.
+Every oracle call in FORGE returns an `uncertain<T>` value tagged with a confidence score or an unknown confidence. The `when` block branches on that confidence, forcing explicit handling of uncertainty. This is FORGE's core honesty primitive — you cannot silently ignore low-confidence or unknown results.
 
 ## Confidence Tiers
 
@@ -23,6 +23,7 @@ Every LLM call in FORGE returns an `uncertain<T>` value tagged with a confidence
 | `.unsure` | 0.5 - 0.8 | Medium confidence — use with caveats |
 | `.unreliable` | < 0.5 | Low confidence — don't trust |
 | `.conflicted` | split consensus | Pool workers disagree |
+| unknown | no number | No tier matches; `else` runs |
 
 ## Example
 
@@ -48,13 +49,14 @@ The `.sure(above: threshold)` form lets you set a custom minimum confidence.
 ## Key Properties
 
 - `when` blocks are exhaustive — the compiler warns if you don't handle all tiers
-- The `else` branch catches everything not matched above
-- Confidence is estimated heuristically from the LLM response content
-- `when` blocks can appear in tasks, agent handlers, and flow stages
-- Only values from LLM calls (reason, classify) carry confidence — deterministic values are always `.sure`
+- The `else` branch catches everything not matched above, including unknown confidence
+- Consecutive `when` lines at the same indentation are one mutually exclusive block; only the first match runs. Put another statement between lines to test different values independently.
+- Model answers carry a measured confidence from the provider, or unknown when it returns none; an off-list `classify` label has confidence 0.0
+- Computed values keep the lowest confidence of their inputs, and unknown stays unknown; literal values are `.sure`
+- `when` blocks can appear in tasks, agent handlers, flow stages, `fn main`, and endpoints
 
 ## See Also
 
 - [task](/docs?slug=task) — tasks return uncertain values
 - [pool](/docs?slug=pool) — consensus-based confidence from multiple workers
-- [pure](/docs?slug=pure) — pure functions always return deterministic (sure) values
+- [pure](/docs?slug=pure) — deterministic functions whose results keep their inputs' confidence

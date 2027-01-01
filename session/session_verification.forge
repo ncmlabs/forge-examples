@@ -3,7 +3,7 @@
 task run_session
   gives AgentResult
   do
-    result = session "verify-test" agent "echo-test" prompt "fix the login bug" gives AgentResult
+    result = try session "verify-test" agent "echo-test" prompt "fix the login bug" gives AgentResult or AgentResult(plan: "session failed", confidence: 0.0)
     when result.sure -> give result
     else -> give result
 

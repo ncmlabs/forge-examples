@@ -10,7 +10,7 @@ task run_review
   do
     result = session "code-review" agent "claude" prompt "Review this file for bugs" on progress -> emit ReviewUpdate(it) on complete -> emit ReviewDone(it)
     when result.sure -> give result
-    else -> give "session failed"
+    else -> give "review result lacked confidence"
 
 fn main
   say run_review()

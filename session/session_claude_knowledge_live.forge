@@ -19,13 +19,13 @@ exportable agent session_learner
     question = "What is the Rust ownership model in one sentence?"
     say "=== session + knowledge integration (#273) ==="
     say "--- Step 1: delegate to Claude Code ---"
-    result = session "claude-learner" agent "claude" prompt "{question}" tools ["Read"] timeout 2m budget 0.25 gives AgentResult
+    result = try session "claude-learner" agent "claude" prompt "{question}" tools ["Read"] timeout 2m budget 0.25 gives AgentResult or AgentResult(plan: "session failed", confidence: 0.0)
     say "plan: {result.plan}"
     say "confidence: {result.confidence}"
     say "--- Step 2: learn from the interaction ---"
     when result.sure -> learn from interaction(question, result.plan, result.confidence) category: "session-results"
     when result.unsure -> learn from interaction(question, result.plan, result.confidence) category: "session-results"
-    else -> say "session failed — nothing to learn"
+    else -> say "session result lacked confidence — nothing to learn"
     say "learned: {question}"
     say "--- Step 3: recall what was just learned ---"
     prior = recall "{question}"

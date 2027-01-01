@@ -112,10 +112,11 @@ conformance-corpus assessment belongs to the FORGE repository, not this one.
 
 ## Limits and tests
 
-- The mock provider returns `"mock response"` for `reason` and `classify`; mock
-  `classify` does not constrain itself to the offered category list, so recall
-  queries carry `"mock response"` as their category label in mock runs. Real
-  answers need a real provider configured in `forge.config.toml`.
+- The mock provider returns `"mock response"` for `reason` and `classify`. Its
+  `classify` answer is not in the offered category list, so its confidence is
+  0.0 and the `else` fallback (`"GENERAL"` for recall categories) runs. Model
+  answers without measured confidence are unknown and take the `else` branch.
+  Real answers need a real provider configured in `forge.config.toml`.
 - `api_deep_dive` does not spawn a specialist over HTTP; spawning is available
   only through the agent's direct `deep_dive` handler. Agent lifecycle handlers
   (`review`, `deep_dive`, `batch_assess`, `update_mastery`) are reached through

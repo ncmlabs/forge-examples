@@ -6,78 +6,67 @@
 #     forge run --manifest sentinel/test/forge.project.toml
 
 fn main
-  check_settings()
-  check_health()
-  check_pools()
-  check_unavailable()
-  check_parsing()
+  # Repository settings defaults.
+  settings = repo_settings()
+  say "settings: {settings.base_branch}|{settings.source_dir}|{settings.source_pattern}|{settings.check_command}"
+
+  # Health normalization and confidence tiers.
+  known = health_record("healthy")
+  say "health known: {known.label}/{known.confidence}"
+  degraded = health_record("degraded")
+  say "health degraded: {degraded.label}/{degraded.confidence}"
+  off_list = health_record("mock response")
+  say "health off-list: {off_list.label}/{off_list.confidence}"
+  unknown = health_record("unknown")
+  say "health unknown: {unknown.label}/{unknown.confidence}"
+
+  failed = command ["sh", "-c", "exit 1"]
+  if failed.success
+    say "unexpected command success"
+  else
+    failed_health = health_record(failed.stdout)
+    say "health failed command: {failed_health.label}/{failed_health.confidence}"
+    failed_tier = confidence_tier(failed.stdout)
+    say "tier failed command: {failed_tier}"
+
+  assessed = health_assessor("signals")
+  assessed_health = health_record(assessed)
+  say "assessor mock: {assessed_health.label}/{assessed_health.confidence}"
+  classifier = classify_health("signals")
+  say "classify mock: {classifier}"
+
+  missing_health = stored_health_record("", "")
+  say "stored health missing: {missing_health.label}/{missing_health.confidence}"
+  recovered = stored_health_record("healthy", "unsure")
+  say "stored health unsure: {recovered.label}/{recovered.confidence}"
+
+  empty_insight = stored_insight("", "sure")
+  say "stored insight missing: available={empty_insight.available} {empty_insight.confidence}"
+  recovered_insight = stored_insight("mock response", "sure")
+  say "stored insight: available={recovered_insight.available} {recovered_insight.confidence}"
+
+  # Panel pool and timeout fallback.
+  panel = health_panel("assess", "signals")
+  panel_health = health_record(panel)
+  say "pool mock health: {panel_health.label}/{panel_health.confidence}"
+  raw = timeout_panel("assess", "signals")
+  timeout_health = health_record(raw)
+  say "pool timeout fallback: {raw} -> {timeout_health.label}/{timeout_health.confidence}"
+
+  # Unavailable and real-zero measurements.
+  failed_metric_value = failed_metric()
+  say "failed metric: available={failed_metric_value.available} value=[{failed_metric_value.value}]"
+  zero = zero_metric()
+  say "zero metric: available={zero.available} value=[{zero.value}]"
+  size = get_codebase_size()
+  say "size unavailable: available={size.available} value=[{size.value}]"
+
+  # Formatting and label parsers.
+  say "count lines: {count_lines("a\n\nb\n")} zero={count_lines("")}"
+  say "health label: {health_label("degraded")} off-list={health_label("bogus")}"
+  say "health confidence: {health_confidence("healthy", "unsure")} unknown-label={health_confidence("unknown", "sure")}"
+
   say "sentinel logic ok"
-
-task check_settings
-  gives Unit
-  do
-    settings = repo_settings()
-    say "settings: {settings.base_branch}|{settings.source_dir}|{settings.source_pattern}|{settings.check_command}"
-
-task check_health
-  gives Unit
-  do
-    known = health_record("healthy")
-    say "health known: {known.label}/{known.confidence}"
-    degraded = health_record("degraded")
-    say "health degraded: {degraded.label}/{degraded.confidence}"
-    off_list = health_record("mock response")
-    say "health off-list: {off_list.label}/{off_list.confidence}"
-    unknown = health_record("unknown")
-    say "health unknown: {unknown.label}/{unknown.confidence}"
-    failed = command ["sh", "-c", "exit 1"]
-    if failed.success
-      say "unexpected command success"
-    else
-      failed_health = health_record(failed.stdout)
-      say "health failed command: {failed_health.label}/{failed_health.confidence}"
-      failed_tier = confidence_tier(failed.stdout)
-      say "tier failed command: {failed_tier}"
-    assessed = health_assessor("signals")
-    assessed_health = health_record(assessed)
-    say "assessor mock: {assessed_health.label}/{assessed_health.confidence}"
-    classifier = classify_health("signals")
-    say "classify mock: {classifier}"
-    missing_health = stored_health_record("", "")
-    say "stored health missing: {missing_health.label}/{missing_health.confidence}"
-    recovered = stored_health_record("healthy", "unsure")
-    say "stored health unsure: {recovered.label}/{recovered.confidence}"
-    empty_insight = stored_insight("", "sure")
-    say "stored insight missing: available={empty_insight.available} {empty_insight.confidence}"
-    recovered_insight = stored_insight("mock response", "sure")
-    say "stored insight: available={recovered_insight.available} {recovered_insight.confidence}"
-
-task check_pools
-  gives Unit
-  do
-    panel = health_panel("assess", "signals")
-    panel_health = health_record(panel)
-    say "pool mock health: {panel_health.label}/{panel_health.confidence}"
-    raw = timeout_panel("assess", "signals")
-    timeout_health = health_record(raw)
-    say "pool timeout fallback: {raw} -> {timeout_health.label}/{timeout_health.confidence}"
-
-task check_unavailable
-  gives Unit
-  do
-    failed = failed_metric()
-    say "failed metric: available={failed.available} value=[{failed.value}]"
-    zero = zero_metric()
-    say "zero metric: available={zero.available} value=[{zero.value}]"
-    size = get_codebase_size()
-    say "size unavailable: available={size.available} value=[{size.value}]"
-
-task check_parsing
-  gives Unit
-  do
-    say "count lines: {count_lines("a\n\nb\n")} zero={count_lines("")}"
-    say "health label: {health_label("degraded")} off-list={health_label("bogus")}"
-    say "health confidence: {health_confidence("healthy", "unsure")} unknown-label={health_confidence("unknown", "sure")}"
 
 task slow_assessor
   needs signals: Text

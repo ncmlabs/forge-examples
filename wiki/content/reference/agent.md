@@ -36,8 +36,8 @@ event UserMessage
   text: Text
 
 states AssistantPhase
-  idle -> active when message_received
-  active -> idle when idle_timeout
+  idle -> active
+  active -> idle
 
 agent assistant
   lifecycle: AssistantPhase
@@ -68,7 +68,7 @@ agent assistant
 
 - **Memory**: Typed fields that persist across handler invocations
 - **Persistent memory**: `memory persistent` fields survive process restarts via ACID storage
-- **Lifecycle**: State machines declared with `states`, transitions enforced at compile time
+- **Lifecycle**: State machines declared with `states`; transitions are checked against declared edges, and optional transition conditions run at runtime on `memory.<field>`
 - **Knowledge**: `learn`/`recall` for accumulating expertise over time
 - **Events**: Subscribe to typed events from other agents
 - **Timers**: Scheduled events with start/cancel/reset

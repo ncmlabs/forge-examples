@@ -35,9 +35,9 @@ block), ReDB storage (`.forge-data`), server bind, and `[skills]`
 (`skill_dirs = ["sentinel/skills"]`). For a real provider, uncomment the block,
 set `[llm] default = "sentinel-provider"`, and export `ANTHROPIC_API_KEY`; do
 not enable a real provider without its key because every configured provider is
-constructed at startup. With mock, health stays `unknown/unknown` (off-list
-`"mock response"`), exercising unavailable/unknown paths instead of inventing a
-verdict.
+constructed at startup. With mock, the off-list `"mock response"` classification
+has confidence 0.0, so health stays `unknown/unknown`, exercising
+unavailable/unknown paths instead of inventing a verdict.
 
 `repo_settings` reads `SENTINEL_BASE_BRANCH` (`development`),
 `SENTINEL_SOURCE_DIR` (`src`), `SENTINEL_SOURCE_PATTERN` (`*.rs`), and
@@ -82,9 +82,11 @@ The API never turns an unreadable measurement into `0` or invents a tier:
 - **Health labels are validated.** Only `healthy`, `degraded`, `critical`
   survive; anything else becomes `unknown` with confidence `unknown`. Only
   `sure`/`unsure` tiers pass through; the majority pool fallback returns
-  `unknown`, never `healthy`.
+  `unknown`, never `healthy`. Model answers without measured confidence are
+  unknown and take the `else` fallback.
 - **Insights carry their own confidence.** `confidence_tier` maps model output
-  to `sure`, `unsure`, or `unknown`; missing insight is
+  to `sure`, `unsure`, or `unknown` (unreliable or unmeasured confidence is
+  `unknown`); missing insight is
   `{text: "", confidence: "unknown", available: false}`; stored text without a
   valid tier is `available: true, confidence: "unknown"`.
 - **Failed analyses are distinct.** `exec >> reason` pipes output only on a

@@ -4,7 +4,7 @@
 task investigate
   gives AgentResult
   do
-    result = session "skill-research" agent "claude" prompt "Look at the file workflows/dev-cycle.forge in this repo. Give a brief summary of what it defines — the agents, events, states, and how they connect. Keep your answer under 200 words." tools ["Read", "Glob", "Grep"] timeout 2m budget 0.50 gives AgentResult
+    result = try session "skill-research" agent "claude" prompt "Look at the file workflows/dev-cycle.forge in this repo. Give a brief summary of what it defines — the agents, events, states, and how they connect. Keep your answer under 200 words." tools ["Read", "Glob", "Grep"] timeout 2m budget 0.50 gives AgentResult or AgentResult(plan: "session failed", confidence: 0.0)
     when result.sure -> give result
     else -> give result
 

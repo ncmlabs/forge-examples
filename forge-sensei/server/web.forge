@@ -13,72 +13,72 @@ endpoint api_status() -> ApiStatus
 
 endpoint api_ask(question: Text) -> QueryResult
   if question.trim() == ""
-      give QueryResult(answer: "No question was provided.", confidence_tier: "unknown", sources_used: 0) with status: 400
+    give QueryResult(answer: "No question was provided.", confidence_tier: "unknown", sources_used: 0) with status: 400
   increment_interactions()
   give answer_query(question)
 
 endpoint api_review(code: Text) -> ApiTextResult
   if code.trim() == ""
-      give ApiTextResult(result: "No code was provided to review.") with status: 400
+    give ApiTextResult(result: "No code was provided to review.") with status: 400
   increment_interactions()
   review_result = review_code(code)
   give ApiTextResult(result: review_result)
 
 endpoint api_ingest(document_path: Text) -> ApiTextResult
   if document_path.trim() == ""
-      give ApiTextResult(result: "A document path is required.") with status: 400
+    give ApiTextResult(result: "A document path is required.") with status: 400
   emit IngestRequested(document_path: document_path, source: "api")
   give ApiTextResult(result: "Accepted ingest request: {document_path}")
 
 endpoint api_ingest_fact(category: Text, fact: Text) -> ApiTextResult
   if category.trim() == "" or fact.trim() == ""
-      give ApiTextResult(result: "A category and fact are required.") with status: 400
+    give ApiTextResult(result: "A category and fact are required.") with status: 400
   emit LearnedInsight(category: category, content: fact, source: "api", confidence: 1.0)
   give ApiTextResult(result: "Accepted fact [{category}]")
 
 endpoint api_learn_from_session(question: Text, resolution: Text) -> ApiTextResult
   if question.trim() == "" or resolution.trim() == ""
-      give ApiTextResult(result: "A question and resolution are required.") with status: 400
+    give ApiTextResult(result: "A question and resolution are required.") with status: 400
   increment_interactions()
   lesson = extract_lesson(question, resolution)
   tier = confidence_tier(lesson)
   if tier == "unknown"
-      give ApiTextResult(result: "No lesson was learned: the session lesson could not be extracted reliably.")
+    give ApiTextResult(result: "No lesson was learned: the session lesson could not be extracted reliably.")
   confidence = tier_confidence(tier)
   emit LearnedInsight(category: "interactions", content: lesson, source: "api", confidence: confidence)
   give ApiTextResult(result: "Accepted session lesson (confidence: {tier})")
 
 endpoint api_assess_detailed(test_input: Text, expected: Text) -> AssessmentResult
   if test_input.trim() == "" or expected.trim() == ""
-      give AssessmentResult(passed: false, prediction: "", expected: expected, gap_topic: "", status: "invalid", confidence_tier: "unknown") with status: 400
+    give AssessmentResult(passed: false, prediction: "", expected: expected, gap_topic: "", status: "invalid", confidence_tier: "unknown") with status: 400
   increment_interactions()
   give run_assessment(test_input, expected)
 
 endpoint api_deep_dive(topic: Text) -> ApiTextResult
   if topic.trim() == ""
-      give ApiTextResult(result: "A topic is required.") with status: 400
+    give ApiTextResult(result: "A topic is required.") with status: 400
   give ApiTextResult(result: "No specialist was spawned for [{topic}]: deep dive spawning is available only through the agent's deep_dive handler, not the HTTP API.")
 
 endpoint api_update_mastery(score: Number) -> ApiTextResult
   if score < 0 or score > 100
-      give ApiTextResult(result: "Mastery score must be between 0 and 100.") with status: 400
+    give ApiTextResult(result: "Mastery score must be between 0 and 100.") with status: 400
   level = record_mastery(score)
   give ApiTextResult(result: "Mastery set to {level} ({score}%) from the client-provided value.")
 
 endpoint api_batch_assess(tests: Text[], expectations: Text[]) -> AssessmentResult
   if tests.len() == 0 or tests.len() != expectations.len() or tests.len() > 50
-      invalid = AssessmentResult(passed: false, prediction: "", expected: "", gap_topic: "", status: "invalid", confidence_tier: "unknown")
-      give invalid with status: 400
+    invalid = AssessmentResult(passed: false, prediction: "", expected: "", gap_topic: "", status: "invalid", confidence_tier: "unknown")
+    give invalid with status: 400
   results = []
   index = 0
   for test in tests
-      assessment = run_assessment(test, expectations[index])
-      results = results + [assessment]
-      index = index + 1
+    assessment = run_assessment(test, expectations[index])
+    results = results + [assessment]
+    index = index + 1
   summary = summarize_assessments(results, tests)
   if summary.assessed > 0
-      level = record_mastery(summary.score)
-      emit AssessmentCompleted(level: level, score: summary.score, passed: summary.passed, total: summary.assessed, failures: summary.result.gap_topic)
+    level = record_mastery(summary.score)
+    emit AssessmentCompleted(level: level, score: summary.score, passed: summary.passed, total: summary.assessed, failures: summary.result.gap_topic)
   give summary.result
 
 # Trigger the sensei's built-in self-assessment curriculum over HTTP.
@@ -90,12 +90,12 @@ endpoint api_self_assess() -> ApiTextResult
   results = []
   index = 0
   for test in tests
-      assessment = run_assessment(test, expectations[index])
-      results = results + [assessment]
-      index = index + 1
+    assessment = run_assessment(test, expectations[index])
+    results = results + [assessment]
+    index = index + 1
   summary = summarize_assessments(results, tests)
   if summary.assessed == 0
-      give ApiTextResult(result: "Self-assessment could not be made: {summary.result.prediction}")
+    give ApiTextResult(result: "Self-assessment could not be made: {summary.result.prediction}")
   level = record_mastery(summary.score)
   emit AssessmentCompleted(level: level, score: summary.score, passed: summary.passed, total: summary.assessed, failures: summary.result.gap_topic)
   give ApiTextResult(result: "Self-assessment complete: {summary.result.prediction}, level {level}.")
@@ -104,17 +104,17 @@ endpoint api_self_assess() -> ApiTextResult
 
 endpoint webhook_ingest(category: Text, fact: Text) -> Text
   if category.trim() == "" or fact.trim() == ""
-      give "rejected: category and fact are required." with status: 400
+    give "rejected: category and fact are required." with status: 400
   emit LearnedInsight(category: category, content: fact, source: "webhook", confidence: 1.0)
   give "accepted: fact queued for learning"
 
 endpoint webhook_learn(question: Text, resolution: Text) -> Text
   if question.trim() == "" or resolution.trim() == ""
-      give "rejected: question and resolution are required." with status: 400
+    give "rejected: question and resolution are required." with status: 400
   lesson = extract_lesson(question, resolution)
   tier = confidence_tier(lesson)
   if tier == "unknown"
-      give "not learned: lesson confidence was too low"
+    give "not learned: lesson confidence was too low"
   confidence = tier_confidence(tier)
   emit LearnedInsight(category: "interactions", content: lesson, source: "webhook", confidence: confidence)
   give "accepted: session lesson queued for learning (confidence: {tier})"

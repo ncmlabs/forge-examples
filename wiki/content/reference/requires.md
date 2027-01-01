@@ -18,11 +18,11 @@ A `requires` clause validates preconditions at the start of an agent handler. If
 
 ```forge
 states PageLifecycle
-  draft -> review when content_complete
-  review -> published when approved
-  review -> draft when needs_revision
-  published -> archived when archive_requested
-  archived -> draft when restore_requested
+  draft -> review
+  review -> published
+  review -> draft
+  published -> archived
+  archived -> draft
 
 agent content_manager
   lifecycle: PageLifecycle
