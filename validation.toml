@@ -461,3 +461,16 @@ name = "guarantees_boundary_wrong"
 paths = ["guarantees/boundary/wrong.forge"]
 check = "error"
 expect = ["E030"]
+
+[[cases]]
+name = "guarantees_checked_commands"
+paths = ["guarantees/checked-commands/main.forge"]
+check = "ok"
+run = "mock"
+build = true
+
+[[cases]]
+name = "guarantees_checked_commands_wrong"
+paths = ["guarantees/checked-commands/wrong.forge"]
+check = "error"
+expect = ["E150"]

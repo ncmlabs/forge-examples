@@ -1,0 +1,15 @@
+use
+  llm.classify
+
+# Check run: the model judges whether the command passed from its output.
+
+task check_report
+  gives Text
+  do
+    result = command ["sh", "-c", "echo '1 of 12 checks failed'; exit 1"]
+    verdict = classify "Did the checks pass? Output: {result.stdout}" into ["pass", "fail"]
+    when verdict.sure -> give verdict
+    else -> give "unknown"
+
+fn main
+  say check_report()

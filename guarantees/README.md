@@ -23,3 +23,12 @@ Mistake: the pure refund calculation calls the model; `forge check guarantees/bo
 ```
 Right: `guarantees/boundary/main.forge` has the model read the note and the pure function compute the refund; the mock run prints `reason: mock response` and `refund: 118.8`.
 Not guaranteed: that the arithmetic matches your business rules; `pure` only prevents model calls inside the calculation.
+
+## checked-commands
+
+Mistake: a model judges the command output before the exit status is checked; `forge check guarantees/checked-commands/wrong.forge` prints:
+```text
+[E150] Error: command result 'result' (line 9, column 14) used before checking 'result.success'
+```
+Right: `guarantees/checked-commands/main.forge` branches on `result.success`; the mock run prints `checks failed: 1 of 12 checks failed`.
+Not guaranteed: that the command ran the right checks; the exit status only says whether it succeeded.
