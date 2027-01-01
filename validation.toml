@@ -7,8 +7,11 @@
 # must match a reported error diagnostic's code or message.
 # `run = "mock"` runs the example with FORGE_MOCK=1 in an isolated working
 # directory and compares its output with `expected/<name>.txt`.
-# `run_error = "<substring>"` means the mock run must fail with a runtime error
-# containing that text instead of succeeding.
+# `run = "test"` replays the example with `forge test` (no FORGE_MOCK, no
+# provider config) in an isolated working directory and compares its output
+# with `expected/<name>.txt`; `fixtures = "<path>"` passes `--fixtures`.
+# `run_error = "<substring>"` means a mock or test run must fail with a runtime
+# error containing that text instead of succeeding.
 # `run = "live_only"` means runtime execution requires external agents,
 # providers, credentials, or side effects; the file is still checked, but the
 # run is skipped.
@@ -433,3 +436,66 @@ merge = true
 manifest = "forge-sensei/test/forge.project.toml"
 config = "forge-sensei/server/forge.config.toml"
 run = "mock"
+
+# ── Guarantees ─────────────────────────────────────────────────
+
+[[cases]]
+name = "guarantees_uncertainty"
+paths = ["guarantees/uncertainty/main.forge"]
+check = "ok"
+run = "mock"
+build = true
+
+[[cases]]
+name = "guarantees_uncertainty_wrong"
+paths = ["guarantees/uncertainty/wrong.forge"]
+check = "error"
+expect = ["E020"]
+
+[[cases]]
+name = "guarantees_boundary"
+paths = ["guarantees/boundary/main.forge"]
+check = "ok"
+run = "mock"
+build = true
+
+[[cases]]
+name = "guarantees_boundary_wrong"
+paths = ["guarantees/boundary/wrong.forge"]
+check = "error"
+expect = ["E030"]
+
+[[cases]]
+name = "guarantees_checked_commands"
+paths = ["guarantees/checked-commands/main.forge"]
+check = "ok"
+run = "mock"
+build = true
+
+[[cases]]
+name = "guarantees_checked_commands_wrong"
+paths = ["guarantees/checked-commands/wrong.forge"]
+check = "error"
+expect = ["E150"]
+
+[[cases]]
+name = "guarantees_supervision"
+paths = ["guarantees/supervision/main.forge"]
+check = "ok"
+run = "mock"
+build = true
+
+[[cases]]
+name = "guarantees_recorded_tests"
+paths = ["guarantees/recorded-tests/main.forge"]
+check = "ok"
+run = "test"
+build = true
+
+[[cases]]
+name = "guarantees_recorded_tests_changed_prompt"
+paths = ["guarantees/recorded-tests/changed.forge"]
+check = "ok"
+run = "test"
+fixtures = "guarantees/recorded-tests/main.forge.fixtures.json"
+run_error = "no recorded response"

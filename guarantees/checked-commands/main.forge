@@ -1,0 +1,13 @@
+# Check run: the program reads the command exit status itself.
+
+task check_report
+  gives Text
+  do
+    result = command ["sh", "-c", "echo '1 of 12 checks failed'; exit 1"]
+    if result.success
+      give "checks passed: {result.stdout}"
+    else
+      give "checks failed: {result.stdout}"
+
+fn main
+  say check_report()

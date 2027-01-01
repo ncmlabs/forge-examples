@@ -64,6 +64,7 @@ def write_fake_forge(root: Path, behavior: dict) -> Path:
         "from pathlib import Path\n"
         "behavior = json.loads(Path(__file__).with_name('behavior.json').read_text())\n"
         "command = sys.argv[1] if len(sys.argv) > 1 else ''\n"
+        "Path(__file__).with_name('argv.json').write_text(json.dumps(sys.argv[1:]))\n"
         "response = behavior.get(command) or behavior.get('default')\n"
         "if response is None:\n"
         "    sys.exit('no fake response for ' + command)\n"
@@ -272,6 +273,67 @@ class ValidatorSelfTests(unittest.TestCase):
         code, output = run_validator(self.root, relative)
         self.assertEqual(code, 0)
         self.assertIn("PASS  relative_ok", output)
+
+    def test_replay_case_passes_fixtures(self):
+        case = {
+            "name": "replay_ok",
+            "paths": ["replay.forge"],
+            "check": "ok",
+            "run": "test",
+            "fixtures": "recording.json",
+        }
+        write_manifest(self.root, [case])
+        self.make_file("replay.forge")
+        expected = self.root / "expected" / "replay_ok.txt"
+        expected.parent.mkdir()
+        expected.write_text("hello\n", encoding="utf-8")
+        fake = write_fake_forge(self.root, {"check": CHECK_OK, "test": RUN_OK})
+        code, output = run_validator(self.root, fake)
+        self.assertEqual(code, 0)
+        self.assertIn("PASS  replay_ok", output)
+        self.assertIn("replay output matched", output)
+        argv = json.loads((self.root / "argv.json").read_text(encoding="utf-8"))
+        self.assertEqual(argv[:2], ["test", "--json"])
+        self.assertIn("--fixtures", argv)
+        self.assertEqual(
+            argv[argv.index("--fixtures") + 1],
+            str((self.root / "recording.json").resolve()),
+        )
+
+    def test_replay_case_reports_missing_recording(self):
+        case = {
+            "name": "replay_miss",
+            "paths": ["changed.forge"],
+            "check": "ok",
+            "run": "test",
+            "run_error": "no recorded response",
+        }
+        write_manifest(self.root, [case])
+        self.make_file("changed.forge")
+        expected = self.root / "expected" / "replay_miss.txt"
+        expected.parent.mkdir()
+        expected.write_text("", encoding="utf-8")
+        fake = write_fake_forge(
+            self.root,
+            {
+                "check": CHECK_OK,
+                "test": {
+                    "exit": 1,
+                    "envelope": envelope(
+                        "error",
+                        {"output": []},
+                        error={
+                            "type": "runtime",
+                            "message": "no recorded response for provider 'mock'",
+                        },
+                    ),
+                },
+            },
+        )
+        code, output = run_validator(self.root, fake)
+        self.assertEqual(code, 0)
+        self.assertIn("PASS  replay_miss", output)
+        self.assertIn("replay output matched", output)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,18 @@
+use
+  llm.reason
+
+# Customer reply: send the model answer only when it is sure; low or
+# unknown confidence goes to a person for review.
+
+task draft_reply
+  needs email: Text
+  gives Text
+  do
+    answer = reason "Draft a short reply to this customer email: {email}"
+    when answer.sure -> give answer
+    when answer.unsure -> give "needs a person to review this reply"
+    when answer.unreliable -> give "needs a person to review this reply"
+    else -> give "needs a person to review this reply"
+
+fn main
+  say draft_reply("My order arrived three days late. Can you refund the shipping?")

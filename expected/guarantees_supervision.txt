@@ -1,0 +1,2 @@
+restarted worker attempt 2
+gave up on worker after 2 failures

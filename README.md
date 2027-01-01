@@ -5,6 +5,9 @@ an agent-native programming language. Core keeps only the minimal examples its
 conformance suite and docs need (`basics`, `errors`, `llm`); the showcases live
 here so people and agents can browse and copy them.
 
+Start with [`guarantees/`](guarantees/README.md): five pairs of small programs
+that show what FORGE checks or enforces.
+
 These folders were imported from `ncmlabs/forge` `examples/` at commit
 `26b2219`, then ported to the v0.3 JSON/static architecture, and are validated
 by `validation.toml`.
@@ -47,8 +50,9 @@ The last commit validated with v0.2.0 is
 | --- | --- |
 | `agents/` | Agent showcases and smoke tests: debate/fact-check pool/support/toolkit agents, Slack responder and adapter, inbound triager, approval gate, PR review bot, clone-dev walking skeleton, mastermind pattern, PR history miner, dev-cycle and wake-rehydration smokes. |
 | `command/` | `command` and `exec` intrinsic acceptance examples: argv, env, workdir, timeouts, background+cancel, stderr, failures, plus exec and skill composition. |
-| `expected/` | Expected mock-run output, one `<case name>.txt` file per `run = "mock"` case. |
+| `expected/` | Expected run output, one `<case name>.txt` file per `run = "mock"` or `run = "test"` case. |
 | `forge-sensei/` | FORGE language learning agent: typed JSON API (ask, review, ingest, learn, assessment, external mastery), dependency-free static page, agent/flows/tasks, CLI client, and install/pretrain/hook/cache/test scripts. |
+| `guarantees/` | Five pairs of small programs showing what FORGE checks or enforces: confidence dispatch, the pure/task boundary, checked commands, warden supervision, and recorded tests. |
 | `observer/` | Static single-page runtime inspector that connects to any running FORGE server's `/__forge/*` endpoints and SSE trace — wardens, confidence, token economy, stuck detection, knowledge stores. Served with any static file server; no FORGE wrapper server. |
 | `sentinel/` | Typed JSON repository-health API (git metrics, health panel, `exec >> reason` analysis, `repo_scan` flow, analyst insight) with a dependency-free static page and links to the Observer views; exercises exec, the skill bridge, pools, agents, and `>>` composition. |
 | `server/` | Smallest HTTP server: one `endpoint` backed by a task. |
@@ -92,8 +96,8 @@ FORGE=/path/to/forge python3 scripts/check_sensei_api.py
 
 `scripts/test_validate.py` runs the validator against a fake `forge` executable
 to exercise its failure modes: wrong mock output, an unlisted `.forge` file, an
-unexpected warning in a mock case, and an expected diagnostic that does not
-match.
+unexpected warning in a mock case, an expected diagnostic that does not match,
+`run = "test"` replay output with `--fixtures`, and a missing recorded response.
 
 `scripts/check_wiki_api.py` starts `forge serve` for the wiki with the mock
 provider in a temporary directory, then verifies all six JSON endpoints
@@ -137,13 +141,15 @@ validator.
   mock-runnable case must be warning-free before it is run. `check = "error"`
   requires error diagnostics and every `expect` entry to match a reported
   diagnostic code or message.
-- Runs `run = "mock"` cases with `FORGE_MOCK=1 forge run --json` and compares the
-  joined `data.output` lines with `expected/<name>.txt` (trailing newlines are
-  ignored). `run_error` expects a runtime failure containing the given text
-  instead; the `command_timeout` case uses this with an empty expected file.
-  `run = "live_only"` cases still go through the same check; when it passes the
-  run is skipped, the case is printed as passed with `run skipped: live_only`,
-  and the summary counts it as passed (the `skipped` count stays 0).
+- Runs `run = "mock"` cases with `FORGE_MOCK=1 forge run --json` and `run = "test"`
+  cases with `forge test --json` (no `FORGE_MOCK`, no provider config; `fixtures`
+  passes `--fixtures`), and compares the joined `data.output` lines with
+  `expected/<name>.txt` (trailing newlines are ignored). `run_error` expects a
+  runtime failure containing the given text instead; the `command_timeout` case
+  uses this with an empty expected file. `run = "live_only"` cases still go
+  through the same check; when it passes the run is skipped, the case is
+  printed as passed with `run skipped: live_only`, and the summary counts it as
+  passed (the `skipped` count stays 0).
 - Runs `build = true` cases with `forge build --dry-run --json` and checks the
   exit code, status, and detected program kind (`Executable`, `Server`,
   `AgentCli`). The build cases cover all three kinds, including manifest-based
@@ -157,15 +163,16 @@ validator.
 
 | Field | Meaning |
 | --- | --- |
-| `name` | Required, unique case name. Expected mock output is `expected/<name>.txt`. |
+| `name` | Required, unique case name. Expected run output is `expected/<name>.txt`. |
 | `paths` | Required, non-empty list of `.forge` files in the case. |
 | `check` | `"ok"` (no errors allowed) or `"error"` (errors required; see `expect`). |
 | `expect` | For `check = "error"`, strings that must each match a diagnostic code exactly or appear in a diagnostic message. |
 | `merge` | `true` composes `paths` into one check; otherwise files are checked one by one. |
 | `manifest` | `forge.project.toml` passed to `forge check`, `run`, and `build`; also contributes its `[build]` entry/sources to coverage. |
-| `config` | Path passed as `FORGE_CONFIG` for check/run/build. |
-| `run` | `"mock"`, `"live_only"`, or omitted for check-only cases. |
-| `run_error` | For `run = "mock"`, a substring the expected runtime error must contain. |
+| `config` | Path passed as `FORGE_CONFIG` for check/run/test/build. |
+| `run` | `"mock"`, `"test"`, `"live_only"`, or omitted for check-only cases. |
+| `fixtures` | For `run = "test"`, path passed as `--fixtures`. |
+| `run_error` | For `run = "mock"` or `run = "test"`, a substring the expected runtime error must contain. |
 | `build` | `true` runs `forge build --dry-run --json` for the case. |
 | `reason` | Why a case is check-only (or a note when it is also a build case). |
 
