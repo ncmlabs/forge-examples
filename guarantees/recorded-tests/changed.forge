@@ -1,0 +1,16 @@
+use
+  llm.reason
+
+# Same task with a changed prompt: the committed recording has no entry
+# for this prompt, so forge test fails instead of calling a model.
+
+task summarize_update
+  needs update: Text
+  gives Text
+  do
+    draft = reason "Summarize this incident update in two sentences: {update}"
+    when draft.sure -> give draft
+    else -> give "needs review"
+
+fn main
+  say summarize_update("Checkout latency rose for ten minutes after deploy 42 and then recovered.")

@@ -42,3 +42,12 @@ restarted worker attempt 2
 gave up on worker after 2 failures
 ```
 Not guaranteed: that the warden repairs the job; escalation removes the worker from supervision and the run exits 0.
+
+## recorded-tests
+
+Mistake: a changed prompt is replayed against the committed recording; `forge test --json guarantees/recorded-tests/changed.forge --fixtures guarantees/recorded-tests/main.forge.fixtures.json` exits 1:
+```text
+LLM error: no recorded response for provider 'mock' (prompt starts: "Summarize this incident update in two sentences: Checkout la"); re-record with: forge run <program.forge> --record guarantees/recorded-tests/main.forge.fixtures.json
+```
+Right: `guarantees/recorded-tests/main.forge` replays with `forge test` with no `FORGE_MOCK` or config; the committed mock-provider recording prints `mock response` with `0 tok · $0.000`.
+Not guaranteed: a recording shows nothing about a new model or a changed prompt; a changed prompt fails instead of calling a model.

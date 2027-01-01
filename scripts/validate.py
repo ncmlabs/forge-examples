@@ -5,7 +5,8 @@
 code, status and diagnostics; `expect` matches error codes or messages, and
 `merge` composes paths in one check. `manifest` passes `--manifest` and
 `config` sets FORGE_CONFIG. Mock runs execute in a clean directory with
-FORGE_MOCK=1 and compare with `expected/<name>.txt` (warning-free);
+FORGE_MOCK=1 and compare with `expected/<name>.txt` (warning-free); replay
+runs use `forge test --json` with no mock env and `fixtures` for `--fixtures`.
 `run_error` expects a runtime error substring. `live_only` cases are checked
 but not run. `build` runs `forge build --dry-run --json` for validation and
 kind.
@@ -28,7 +29,7 @@ ROOT = Path(__file__).resolve().parent.parent
 CHECK_TIMEOUT = RUN_TIMEOUT = BUILD_TIMEOUT = 120
 KNOWN_FIELDS = {
     "name", "paths", "check", "expect", "merge", "manifest", "config",
-    "run", "reason", "build", "run_error",
+    "run", "reason", "build", "run_error", "fixtures",
 }
 
 class ValidationError(Exception):
@@ -59,8 +60,10 @@ def load_cases(root: Path) -> list[dict]:
         seen.add(name)
         if case.get("check") not in ("ok", "error"):
             raise ValidationError(f"case {name!r} has invalid `check` (expected ok or error)")
-        if case.get("run") is not None and case["run"] not in ("mock", "live_only"):
-            raise ValidationError(f"case {name!r} has invalid `run` (expected mock or live_only)")
+        if case.get("run") is not None and case["run"] not in ("mock", "live_only", "test"):
+            raise ValidationError(
+                f"case {name!r} has invalid `run` (expected mock, live_only or test)"
+            )
     return cases
 
 def git_forge_files(root: Path) -> set[str]:
@@ -197,11 +200,17 @@ def run_mock_case(
     expected_path = root / "expected" / f"{case['name']}.txt"
     if not expected_path.is_file():
         return False, f"missing expected output file: {expected_path.relative_to(root).as_posix()}"
-    if case.get("manifest"):
+    replay = case.get("run") == "test"
+    if replay:
+        args = ["test", "--json"]
+        if case.get("fixtures"):
+            args += ["--fixtures", str((root / case["fixtures"]).resolve())]
+        args.append(str((root / case["paths"][0]).resolve()))
+    elif case.get("manifest"):
         args = ["run", "--json", "--manifest", str((root / case["manifest"]).resolve())]
     else:
         args = ["run", "--json", str((root / case["paths"][0]).resolve())]
-    env = sanitized_env(root, case, home, tmpdir, mock=True)
+    env = sanitized_env(root, case, home, tmpdir, mock=not replay)
     code, envelope = run_forge(forge, args, workdir, env, RUN_TIMEOUT)
     status = envelope.get("status")
     error_message = str((envelope.get("error") or {}).get("message") or "")
@@ -225,7 +234,7 @@ def run_mock_case(
     expected = expected_path.read_text(encoding="utf-8")
     if actual.rstrip("\n") != expected.rstrip("\n"):
         return False, f"output mismatch: expected {expected!r}, got {actual!r}"
-    return True, "mock output matched"
+    return True, "replay output matched" if replay else "mock output matched"
 
 def run_build_case(forge: str, root: Path, case: dict, home: Path, tmpdir: Path) -> tuple[bool, str]:
     if case.get("manifest"):
@@ -296,7 +305,7 @@ def validate(root: Path = ROOT, forge: str | None = None) -> int:
                 else:
                     details.append("check ok")
 
-                if case.get("run") == "mock":
+                if case.get("run") in ("mock", "test"):
                     if outcome["warnings"]:
                         failed += 1
                         print(f"FAIL  {name} - mock-runnable case has warnings: "
@@ -321,7 +330,7 @@ def validate(root: Path = ROOT, forge: str | None = None) -> int:
                         continue
                     details.append(message)
 
-                if case.get("reason") and case.get("run") not in ("mock", "live_only"):
+                if case.get("reason") and case.get("run") not in ("mock", "live_only", "test"):
                     details.append(("note: " if case.get("build") else "check only: ") + case["reason"])
                 passed += 1
                 print(f"PASS  {name} - {'; '.join(details)}")

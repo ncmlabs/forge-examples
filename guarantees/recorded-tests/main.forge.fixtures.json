@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "calls": [
+    {
+      "key": "cd9fa66c3f5c65a6a1ca9668376d8654b1043d77ec2e6db2f8c897bba656ce72",
+      "index": 0,
+      "provider": "mock",
+      "prompt_preview": "Summarize this incident update in one sentence: Checkout latency rose for ten minutes after deploy 42 and then recovered",
+      "response": {
+        "content": "mock response",
+        "tool_calls": [],
+        "model_used": "mock-model",
+        "provider_name": "mock",
+        "confidence": 0.85,
+        "origin": "mock"
+      }
+    }
+  ]
+}

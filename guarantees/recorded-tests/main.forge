@@ -1,0 +1,16 @@
+use
+  llm.reason
+
+# Status update: summarize an incident update. The committed recording
+# replays the mock model response with no provider calls.
+
+task summarize_update
+  needs update: Text
+  gives Text
+  do
+    draft = reason "Summarize this incident update in one sentence: {update}"
+    when draft.sure -> give draft
+    else -> give "needs review"
+
+fn main
+  say summarize_update("Checkout latency rose for ten minutes after deploy 42 and then recovered.")

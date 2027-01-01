@@ -7,8 +7,11 @@
 # must match a reported error diagnostic's code or message.
 # `run = "mock"` runs the example with FORGE_MOCK=1 in an isolated working
 # directory and compares its output with `expected/<name>.txt`.
-# `run_error = "<substring>"` means the mock run must fail with a runtime error
-# containing that text instead of succeeding.
+# `run = "test"` replays the example with `forge test` (no FORGE_MOCK, no
+# provider config) in an isolated working directory and compares its output
+# with `expected/<name>.txt`; `fixtures = "<path>"` passes `--fixtures`.
+# `run_error = "<substring>"` means a mock or test run must fail with a runtime
+# error containing that text instead of succeeding.
 # `run = "live_only"` means runtime execution requires external agents,
 # providers, credentials, or side effects; the file is still checked, but the
 # run is skipped.
@@ -481,3 +484,18 @@ paths = ["guarantees/supervision/main.forge"]
 check = "ok"
 run = "mock"
 build = true
+
+[[cases]]
+name = "guarantees_recorded_tests"
+paths = ["guarantees/recorded-tests/main.forge"]
+check = "ok"
+run = "test"
+build = true
+
+[[cases]]
+name = "guarantees_recorded_tests_changed_prompt"
+paths = ["guarantees/recorded-tests/changed.forge"]
+check = "ok"
+run = "test"
+fixtures = "guarantees/recorded-tests/main.forge.fixtures.json"
+run_error = "no recorded response"
