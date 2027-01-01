@@ -50,8 +50,8 @@ The compiler rejects these at build time, not runtime.
 
 ## Key Properties
 
-- Pure functions return `deterministic<T>` — always confidence 1.0
-- Used for HTML rendering, formatting, validation, and data transformation
+- Pure functions add no uncertainty themselves; computed results keep the lowest confidence of their inputs (unknown stays unknown), while literals are sure
+- Used for text/markup formatting, validation, and data transformation
 - The compiler traces all call paths to enforce the boundary
 - Pure functions cannot be `exportable`
 

@@ -200,7 +200,9 @@ LLM (reason/classify)          FORGE task                JSON + static UI
 The JSON records expose only the confidence tier (`sure`, `unsure`, `unknown`);
 the typed FORGE source has no numeric confidence accessor. The browser app maps
 the tier to a badge and tooltip; it does not guess confidence from answer text.
-For model answers the tier is a coarse estimate, not a measured probability.
+Model answers carry a measured confidence from the provider or unknown when it
+returns none; an off-list `classify` label has confidence 0.0, and unreliable or
+unknown confidence takes the `else` branch.
 
 ---
 

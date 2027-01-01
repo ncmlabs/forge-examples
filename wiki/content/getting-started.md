@@ -56,13 +56,13 @@ Supported providers: Anthropic, OpenAI, Ollama, Groq.
 ## Key Concepts
 
 ### Tasks
-The fundamental unit of LLM-powered computation. Every `task` call returns an uncertain value.
+The fundamental unit of LLM-powered computation. Every `task` call returns a value with confidence metadata (`sure`, `unsure`, `unreliable`, or `unknown`).
 
 ### Pure Functions
 Deterministic functions that the compiler guarantees will never call an LLM.
 
 ### When Blocks
-Confidence-aware branching. `.sure`, `.unsure`, `.unreliable` — handle uncertainty explicitly.
+Confidence-aware branching. `.sure`, `.unsure`, `.unreliable`, and `else` (which also handles unknown confidence) — handle uncertainty explicitly.
 
 ### Agents
 Stateful processes with memory, lifecycles, event handling, and knowledge stores.
