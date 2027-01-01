@@ -8,9 +8,9 @@ event ReviewDone
 task run_review
   gives Text
   do
-    result = try session "code-review" prompt "Review src/parser.rs" agent "claude" tools ["Read", "Grep"] timeout 5m budget 1.5 on progress -> emit ReviewUpdate(it) on complete -> emit ReviewDone(it) or "review failed"
+    result = session "code-review" prompt "Review src/parser.rs" agent "claude" tools ["Read", "Grep"] timeout 5m budget 1.5 on progress -> emit ReviewUpdate(it) on complete -> emit ReviewDone(it)
     when result.sure -> give result
-    else -> give "session failed"
+    else -> give "review result lacked confidence"
 
 fn main
   say run_review()
