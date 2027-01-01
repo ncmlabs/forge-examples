@@ -531,9 +531,9 @@ system forge_wiki
 endpoint page(slug: Text) -> Page
   result = get_page(slug)
   if result.status == "missing_slug"
-      give result with status: 400
+    give result with status: 400
   if result.status == "not_found"
-      give result with status: 404
+    give result with status: 404
   give result
 
 endpoint pages() -> PageList
@@ -542,13 +542,13 @@ endpoint pages() -> PageList
 endpoint search(q: Text) -> SearchResponse
   result = search_docs(q)
   if result.status == "empty_query"
-      give result with status: 400
+    give result with status: 400
   give result
 
 endpoint ask(question: Text) -> Answer
   result = answer_question(question)
   if result.status == "empty_question"
-      give result with status: 400
+    give result with status: 400
   give result
 
 endpoint generate() -> GeneratedDocs
@@ -558,8 +558,8 @@ endpoint generate() -> GeneratedDocs
 endpoint fact_check(slug: Text) -> FactCheck
   doc = get_page(slug)
   if doc.status == "missing_slug"
-      give FactCheck(slug: "", report: "", status: "missing_slug") with status: 400
+    give FactCheck(slug: "", report: "", status: "missing_slug") with status: 400
   if doc.status == "not_found"
-      give FactCheck(slug: slug, report: "", status: "not_found") with status: 404
+    give FactCheck(slug: slug, report: "", status: "not_found") with status: 404
   report = verify_document(doc.content)
   give FactCheck(slug: slug, report: report, status: "ok")

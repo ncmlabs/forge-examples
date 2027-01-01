@@ -69,7 +69,7 @@ fn main
   say "FOR: {for_arg}"
   say "AGAINST: {against_arg}"
   for arg in arguments
-      say "Argument: {arg}"
+    say "Argument: {arg}"
   piped_result = argue_for(topic) >> score_argument(_pipe)
   say "Pipe test - FOR score: {piped_result}"
   safe_result = try arguments[99] or "fallback: index out of range"

@@ -6,6 +6,7 @@
 #     forge run --manifest wiki/test/forge.project.toml
 
 fn main
+  # Seed and read pages.
   seed_page("test-page", "# Test Page\n\nFORGE tasks return confident values.")
   seed_page("example-page", "No heading here.")
   known = get_page("test-page")
@@ -16,6 +17,8 @@ fn main
   say "get missing: {missing.status}"
   empty = get_page("")
   say "get empty: {empty.status}"
+
+  # Page listings and slugs.
   listing = list_pages()
   pages = listing.pages
   first = pages[0]
@@ -24,6 +27,8 @@ fn main
   slugs = list_page_slugs()
   slug_text = slugs.join(",")
   say "slugs: {slug_text}"
+
+  # Search and Q&A.
   empty_search = search_docs("")
   say "search empty: {empty_search.status} {empty_search.confidence}"
   found = search_docs("task")
@@ -33,12 +38,16 @@ fn main
   answer = answer_question("What is a task?")
   source_list = answer.sources.join(",")
   say "ask ok: {answer.status} {answer.confidence} answer={answer.answer} sources={source_list}"
+
+  # Source attribution and confidence tiers.
   cited = cited_sources("See [guide](/docs?slug=task-guide).", ["task", "pool", "task-guide"])
   say "cited: {cited.join(",")}"
   draft = reason "Explain FORGE tasks in one sentence."
   sure = finalize_answer("q", draft, ["test-page"])
   sure_sources = sure.sources.join(",")
   say "finalize sure: {sure.status} {sure.confidence} answer={sure.answer} sources={sure_sources}"
+
+  # Pending and low-confidence drafts.
   handle = command "echo FORGE has tasks; sleep 5" background true timeout 10s
   wait = command "sleep 0.2"
   pending = command.output(handle)
@@ -47,6 +56,8 @@ fn main
   say "finalize unsure: {unsure.status} {unsure.confidence} answer={unsure.answer} sources={unsure.sources.len()}"
   low = finalize_answer("q", low_confidence_draft(), ["test-page"])
   say "finalize unknown: {low.status} {low.confidence} answer={low.answer} sources={low.sources.len()}"
+
+  # Generated docs outcomes and fact-check report.
   outcome = generation_outcome("sure", "unknown")
   say "outcome partial: {outcome.status} {outcome.confidence} pages={outcome.pages.join(",")}"
   empty_outcome = generation_outcome("unknown", "unknown")
