@@ -32,7 +32,7 @@ one place:
 # .github/workflows/validate.yml
 env:
   FORGE_REPO: https://github.com/ncmlabs/forge.git
-  FORGE_PINNED: e131678f654c0223598e11e97850762b05b6e92c
+  FORGE_PINNED: a274516680e2069baf878e15fa6a99c658526bf0
 ```
 
 The v0.2.0 release binary is no longer used by validation: the examples target
