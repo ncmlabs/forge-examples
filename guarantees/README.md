@@ -2,7 +2,7 @@
 
 Five pairs of small programs that show what FORGE checks or enforces. Each pair
 shows a mistake and a right version; the mistake fails `forge check` with the
-named code (except `supervision`, where the checker has no fitting error, and
+named code (except `supervision`, where `forge check` only warns, and
 `recorded-tests`, where `forge test` rejects a changed prompt).
 Outputs below are copied from `forge check`, `forge run`, and `forge test` runs.
 
@@ -35,7 +35,7 @@ Not guaranteed: that the command ran the right checks; the exit status only says
 
 ## supervision
 
-Mistake: a failing agent with no limit restarts forever; `forge check` accepts a warden with no retry cap or escalation step, so there is no `wrong.forge`.
+Mistake: a failing agent with no limit restarts forever; `forge check` warns with `W091` about a warden that restarts with no retry cap or escalation step. A server may want that, so it is no error and there is no `wrong.forge`.
 Right: `guarantees/supervision/main.forge` has the warden restart the worker and escalate after 2 crashes; the mock run prints:
 ```text
 restarted worker attempt 2
