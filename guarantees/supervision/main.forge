@@ -24,6 +24,7 @@ warden supervisor
   on contradiction: escalate, self
   on budget: downgrade, self
   on timeout: restart, self
+  max_retries 5 per 60s then escalate
 
 system jobs
   use
